@@ -605,3 +605,54 @@ CREATE TABLE IF NOT EXISTS site_settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- מונה החשבונות השמור (13.12.2026, חיסכון בקריאות המאגר): מתעדכן בטריגרים במקום COUNT(*) על כל החשבונות בכל בקשה.
+-- בכל פריסה המונה מסונכרן מחדש מהטבלה עצמה.
+CREATE TABLE IF NOT EXISTS account_count (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  n INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS account_count_added AFTER INSERT ON participants BEGIN
+  UPDATE account_count SET n = n + 1 WHERE id = 1;
+END;
+CREATE TRIGGER IF NOT EXISTS account_count_removed AFTER DELETE ON participants BEGIN
+  UPDATE account_count SET n = n - 1 WHERE id = 1;
+END;
+INSERT INTO account_count (id, n) SELECT 1, COUNT(*) FROM participants WHERE true
+  ON CONFLICT(id) DO UPDATE SET n = excluded.n;
+
+-- מטמון לתוצאות סקרי האתר (13.12.2026, חיסכון בקריאות המאגר): התשובה האחרונה של כל משתתף, לכל סקר ולכל קבוצה (grp; '' = כולם),
+-- נשמרת כדי שטעינת רשימת הסקרים לא תחשב מחדש את חברי הקבוצה בכל פעם. הטריגרים למטה מוחקים את השורה בכל שינוי
+-- בתשובות או בחברי הקבוצה, ולכן התוצאה תמיד עדכנית; תוקף מרבי בקוד (SURVEY_CACHE_MS) כרשת ביטחון.
+CREATE TABLE IF NOT EXISTS survey_answers_cache (
+  key TEXT PRIMARY KEY,
+  survey TEXT NOT NULL,
+  grp TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL,
+  computed_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS survey_answers_cache_survey ON survey_answers_cache(survey);
+CREATE INDEX IF NOT EXISTS survey_answers_cache_grp ON survey_answers_cache(grp);
+-- תשובות: שמירה, החלפה באותו יום, מחיקת חשבון או סקר
+CREATE TRIGGER IF NOT EXISTS survey_answers_cache_added AFTER INSERT ON survey_answers BEGIN
+  DELETE FROM survey_answers_cache WHERE survey = NEW.survey;
+END;
+CREATE TRIGGER IF NOT EXISTS survey_answers_cache_removed AFTER DELETE ON survey_answers BEGIN
+  DELETE FROM survey_answers_cache WHERE survey = OLD.survey;
+END;
+-- חברי קבוצה (אותן טבלאות כמו groupParticipants ב-index.js): רשימה, מנהלים, הצטרפות בקישור ומתגי הקישור
+CREATE TRIGGER IF NOT EXISTS sac_members_added AFTER INSERT ON group_members BEGIN DELETE FROM survey_answers_cache WHERE grp = NEW.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_members_removed AFTER DELETE ON group_members BEGIN DELETE FROM survey_answers_cache WHERE grp = OLD.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_managers_added AFTER INSERT ON group_managers BEGIN DELETE FROM survey_answers_cache WHERE grp = NEW.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_managers_removed AFTER DELETE ON group_managers BEGIN DELETE FROM survey_answers_cache WHERE grp = OLD.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_joins_added AFTER INSERT ON group_link_joins BEGIN DELETE FROM survey_answers_cache WHERE grp = NEW.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_joins_removed AFTER DELETE ON group_link_joins BEGIN DELETE FROM survey_answers_cache WHERE grp = OLD.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_first_added AFTER INSERT ON group_link_first BEGIN DELETE FROM survey_answers_cache WHERE grp = NEW.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_first_removed AFTER DELETE ON group_link_first BEGIN DELETE FROM survey_answers_cache WHERE grp = OLD.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_flags_added AFTER INSERT ON group_link_flags BEGIN DELETE FROM survey_answers_cache WHERE grp = NEW.group_id; END;
+CREATE TRIGGER IF NOT EXISTS sac_flags_changed AFTER UPDATE ON group_link_flags BEGIN DELETE FROM survey_answers_cache WHERE grp IN (OLD.group_id, NEW.group_id); END;
+CREATE TRIGGER IF NOT EXISTS sac_flags_removed AFTER DELETE ON group_link_flags BEGIN DELETE FROM survey_answers_cache WHERE grp = OLD.group_id; END;
+-- מייל שנוסף, הוסר או עבר חשבון משנה את החברות בכל הקבוצות
+CREATE TRIGGER IF NOT EXISTS sac_emails_added AFTER INSERT ON emails BEGIN DELETE FROM survey_answers_cache WHERE grp <> ''; END;
+CREATE TRIGGER IF NOT EXISTS sac_emails_changed AFTER UPDATE OF hash, participant ON emails BEGIN DELETE FROM survey_answers_cache WHERE grp <> ''; END;
+CREATE TRIGGER IF NOT EXISTS sac_emails_removed AFTER DELETE ON emails BEGIN DELETE FROM survey_answers_cache WHERE grp <> ''; END;

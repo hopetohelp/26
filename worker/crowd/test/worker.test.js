@@ -419,6 +419,22 @@ describe("סטטיסטיקות חיות", () => {
     await call("/dashboard");
     expect(env.DB.raw.prepare("SELECT computed_at FROM dashboard_snapshot").get().computed_at).toBe(computed);
   });
+  it("בדיקת חיבור וכניסה לסקר אינן מסמנות שינוי (13.12.2026); חישוב בלי שינוי — רק אחרי שעה", async () => {
+    env.DASHBOARD_MIN_MS = 60_000;
+    await call("/dashboard");
+    const snap = () => env.DB.raw.prepare("SELECT computed_at, changed_at FROM dashboard_snapshot").get();
+    const computed = snap().computed_at;
+    await worker.fetch(new Request("https://w.example/ping", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), env);
+    expect(snap().changed_at).toBeLessThan(computed);
+    t += 30 * 60_000;
+    resetDashboardCache();
+    await call("/dashboard");
+    expect(snap().computed_at).toBe(computed);
+    t += 31 * 60_000;
+    resetDashboardCache();
+    await call("/dashboard");
+    expect(snap().computed_at).toBeGreaterThan(computed);
+  });
 });
 
 describe("admin guesses dashboard (no identifiers)", () => {

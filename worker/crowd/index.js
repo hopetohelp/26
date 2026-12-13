@@ -721,12 +721,22 @@ async function optionalAuth(env, request, now) {
   return t ? authenticate(env, t, now) : null;
 }
 const surveyRow = (r) => ({ id: r.id, group: r.group_id, status: r.status, position: r.position, updatedAt: r.updated_at, ...JSON.parse(r.def) });
+/** מטמון לתשובות הסקר (13.12.2026, חיסכון בקריאות המאגר): כל שינוי בתשובות או בחברי הקבוצה מוחק אותו מיד (טריגרים ב-schema.sql);
+ * SURVEY_CACHE_MS הוא רק רשת ביטחון לשינוי שלא עבר בטריגר */
+export const SURVEY_CACHE_MS = 6 * 60 * 60_000;
 /** התשובה האחרונה של כל משתתף בסקר, ולפי בקשה רק חברי קבוצה */
 async function latestSurveyAnswers(env, survey, group) {
+  const key = `${survey}|${group ?? ""}`;
+  const at = clock(env);
+  const cached = await env.DB.prepare("SELECT data, computed_at FROM survey_answers_cache WHERE key = ?").bind(key).first().catch(() => null);
+  if (cached && at >= cached.computed_at && at - cached.computed_at < SURVEY_CACHE_MS) return JSON.parse(cached.data);
   const members = group ? `AND a.participant IN (SELECT participant FROM (${groupParticipants({ group: "?2" })}))` : "";
   const stmt = env.DB.prepare(`SELECT a.payload FROM survey_answers a JOIN (SELECT participant, MAX(id) AS id FROM survey_answers WHERE survey = ?1 GROUP BY participant) m ON a.id = m.id WHERE 1 ${members}`);
   const { results } = await (group ? stmt.bind(survey, group) : stmt.bind(survey)).all();
-  return (results || []).map((r) => JSON.parse(r.payload));
+  const answers = (results || []).map((r) => JSON.parse(r.payload));
+  await env.DB.prepare("INSERT INTO survey_answers_cache (key, survey, grp, data, computed_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, computed_at = excluded.computed_at")
+    .bind(key, survey, group ?? "", JSON.stringify(answers), at).run().catch(() => {});
+  return answers;
 }
 /** תוצאות מתחת לסף אינן מפורסמות — רק מספר המשתתפים */
 function surveyResults(def, latest, min) {
@@ -2225,6 +2235,9 @@ async function loadPollRanges(env) {
   } catch { /* נשאר הטווח הקודם */ }
 }
 
+/** פעולות POST שאינן משנות את נתוני הסטטיסטיקה — אינן מסמנות חישוב מחדש (13.12.2026, חיסכון בקריאות המאגר):
+ * סרטון, בדיקת חיבור, מוני כניסות, תשובה לסקר (נפרד מהממוצע), יציאה מהחשבון ושאילתות סטטיסטיקה בניהול */
+const NO_DASHBOARD_CHANGE = new Set(["/video/made", "/ping", "/survey/view", "/survey/answer", "/group/visit", "/auth/logout", "/admin/groups/stats", "/admin/groups/link-stats"]);
 let dashboardCache = null;
 export function resetDashboardCache() { dashboardCache = null; }
 
@@ -2234,7 +2247,8 @@ export function resetDashboardCache() { dashboardCache = null; }
  * (changed_at, מסומן בכל פעולת POST) או אחרי DASHBOARD_MAX_AGE_MS. נעילה קצרה מונעת חישובים מקבילים: מי שלא קיבל
  * אותה משתמש בתוצאה הקודמת. בכל שרת נשמר גם עותק בזיכרון לכמה שניות, כדי לא לקרוא את המאגר בכל בקשה.
  */
-const DASHBOARD_MAX_AGE_MS = 10 * 60_000;
+// 13.12.2026 (חיסכון בקריאות המאגר): מ-10 דקות לשעה. כל שינוי בנתונים עדיין מחושב תוך דקה (changed_at); רק חישוב בלי שינוי נדיר יותר
+const DASHBOARD_MAX_AGE_MS = 60 * 60_000;
 const SNAPSHOT_MEMORY_MS = 10_000;
 const minMs = (env) => (env.DASHBOARD_MIN_MS === undefined ? 60_000 : Number(env.DASHBOARD_MIN_MS));
 /** שם בפודיום: עד 3 מילים ו-30 תווים, אותיות (עברית/אנגלית), ספרות, גרש ומקף; ריק ⇐ "" (מחיקה); לא תקין ⇐ null */
@@ -2481,7 +2495,7 @@ export default {
       if (body === null || typeof body !== "object" || Array.isArray(body)) throw bad("bad_json");
       if (agent && !agentBodyAllowed(request.method, url.pathname, body)) throw new HttpError(403, "assistant_not_allowed");
       const out = await handler({ env, request, url, now, body });
-      if (request.method === "POST" && url.pathname !== "/video/made") await markDashboardChanged(env);  // סרטון אינו משנה את נתוני הממוצע
+      if (request.method === "POST" && !NO_DASHBOARD_CHANGE.has(url.pathname)) await markDashboardChanged(env);
       return new Response(JSON.stringify(out), { headers: { ...headers, "cache-control": "no-store" } });
     } catch (e) {
       if (e instanceof HttpError) {

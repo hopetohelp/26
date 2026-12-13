@@ -155,3 +155,16 @@ it("עמוד גרפי המעבר נספר ככניסה למסך", async () => {
   expect((await hit("/not-a-screen")).status).toBe(400);
   expect(env.DB.raw.prepare("SELECT count FROM hits WHERE page = '/flow-graphs'").get().count).toBe(1);
 });
+
+it("המונה השמור (13.12.2026) מתעדכן בכל כניסה ודפדפן חדש, וזהה לספירה הישירה", async () => {
+  const direct = () => env.DB.raw.prepare("SELECT (SELECT COUNT(*) FROM visitors_all) AS v, (SELECT COALESCE(SUM(count),0) FROM hits WHERE page NOT LIKE 'diag:%') AS h").get();
+  const stored = () => env.DB.raw.prepare("SELECT visitors AS v, visits AS h FROM usage_totals WHERE id = 1").get();
+  const hit = (day, page) => env.DB.raw.prepare("INSERT INTO hits (day, page, count) VALUES (?, ?, 1) ON CONFLICT(day, page) DO UPDATE SET count = count + 1").run(day, page);
+  const visitor = (vh, day) => env.DB.raw.prepare("INSERT INTO visitors_all (vh, first_day, last_day) VALUES (?, ?, ?) ON CONFLICT(vh) DO UPDATE SET last_day = excluded.last_day").run(vh, day, day);
+  hit("2026-12-13", "/"); hit("2026-12-13", "/"); hit("2026-12-13", "/guess"); hit("2026-12-13", "diag:hit@x");
+  visitor("a", "2026-12-13"); visitor("a", "2026-12-14"); visitor("b", "2026-12-14");
+  env.DB.raw.prepare("DELETE FROM hits WHERE page = '/guess'").run();
+  expect({ ...stored() }).toEqual({ ...direct() });
+  expect({ ...stored() }).toEqual({ v: 2, h: 2 });
+  expect((await data()).totalVisits).toBe(2);
+});
