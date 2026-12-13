@@ -1,7 +1,20 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { accountCount } from "./lib/accountCount.js";
+import { supportAccountNames, supportAccount } from "./lib/supportAccount.js";
 import { cleanDataPreference } from "../../src/lib/dataPreferences.ts";
 import { personalTotals, migrateBlocs, compositionKey } from "./lib/blocDefinitions.js";
 import { allowedOrigin, returnSiteUrl } from "../shared/origins.js";
+
+// Internal Cloudflare binding for the owner's shared support inbox.
+export class AccountManagement extends WorkerEntrypoint {
+  names(ids) {
+    return supportAccountNames(this.env, ids);
+  }
+
+  account(selector) {
+    return supportAccount(this.env, selector);
+  }
+}
 /**
  * שרת השתתפות הגולשים — "ההשערה שלי" ודשבורד הגולשים (Cloudflare Worker + D1 ‏elections26-crowd).
  * השיטה: docs/השתתפות-גולשים.md · החוזה (נתיבים וצורות תשובה): src/lib/crowdApi.ts — השרת מממש בדיוק אותו.
