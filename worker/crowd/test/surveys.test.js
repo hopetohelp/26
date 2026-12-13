@@ -282,3 +282,31 @@ describe("site surveys over the worker", () => {
     expect(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM survey_answers").get().n).toBe(0);
   });
 });
+
+describe("cache for survey answers (13.12.2026)", () => {
+  it("a new answer and a new group member show at once; nothing else recomputes", async () => {
+    const m1 = await member("m1@x.org");
+    expect((await answer(m1, { reelect: "yes" })).status).toBe(200);
+    const first = (await call("/survey?id=reelect", { token: m1 })).data.participants;
+    expect(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM survey_answers_cache WHERE survey = 'reelect'").get().n).toBe(2);
+    // בלי שינוי — קריאה מהמטמון (מסמנים את השורה ובודקים שהיא נשארת)
+    env.DB.raw.prepare("UPDATE survey_answers_cache SET data = '[1,2,3,4,5,6,7]' WHERE key = 'reelect|'").run();
+    expect((await call("/survey?id=reelect", { token: m1 })).data.participants.all).toBe(7);
+    // תשובה חדשה — המטמון של הסקר נמחק והיא נספרת מיד
+    const m2 = await member("m2@x.org");
+    expect((await answer(m2, { reelect: "no" })).status).toBe(200);
+    const second = (await call("/survey?id=reelect", { token: m1 })).data.participants;
+    expect(second).toMatchObject({ all: first.all + 1, group: first.group + 1 });
+    // מי שענה מחוץ לרשימה ונוסף לרשימה אחר כך — נספר בקבוצה מיד
+    const out = await account("late@x.org");
+    await setOutside("answer");
+    expect((await answer(out, { reelect: "yes" })).status).toBe(200);
+    const before = (await call("/survey?id=reelect", { token: m1 })).data.participants;
+    env.DB.raw.prepare("INSERT INTO group_members (group_id, email_hash) VALUES (?, ?)").run(G, await emailHash(env, "late@x.org"));
+    expect((await call("/survey?id=reelect", { token: m1 })).data.participants.group).toBe(before.group + 1);
+    // רשת הביטחון: אחרי התוקף המרבי מחושב מחדש גם בלי שינוי
+    env.DB.raw.prepare("UPDATE survey_answers_cache SET data = '[]' WHERE key = 'reelect|'").run();
+    t += 6 * 3600_000;
+    expect((await call("/survey?id=reelect", { token: m1 })).data.participants.all).toBe(before.all);
+  });
+});

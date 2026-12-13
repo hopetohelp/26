@@ -232,3 +232,33 @@ CREATE INDEX IF NOT EXISTS video_anon_events_at ON video_anon_events (at);
 
 -- דשבורד הסטטיסטיקה (28.10.2026): מתי נכנס לראשונה כל דפדפן חדש (גיבוב, כמו visitors_all) — לגרף לפי שעה
 CREATE TABLE IF NOT EXISTS browser_first (vh TEXT PRIMARY KEY, at TEXT NOT NULL);
+
+-- מונים שמורים (13.12.2026, חיסכון בקריאות המאגר): הכניסות והדפדפנים הכוללים נשמרים בשורה אחת ומתעדכנים בטריגרים,
+-- במקום לספור את visitors_all ולסכם את hits בכל טעינה. בכל פריסה המונים מסונכרנים מחדש מהטבלאות עצמן.
+CREATE TABLE IF NOT EXISTS usage_totals (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  visitors INTEGER NOT NULL DEFAULT 0,
+  visits INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS usage_visitor_added AFTER INSERT ON visitors_all BEGIN
+  UPDATE usage_totals SET visitors = visitors + 1 WHERE id = 1;
+END;
+CREATE TRIGGER IF NOT EXISTS usage_visitor_removed AFTER DELETE ON visitors_all BEGIN
+  UPDATE usage_totals SET visitors = visitors - 1 WHERE id = 1;
+END;
+CREATE TRIGGER IF NOT EXISTS usage_hit_added AFTER INSERT ON hits WHEN NEW.page NOT LIKE 'diag:%' BEGIN
+  UPDATE usage_totals SET visits = visits + NEW.count WHERE id = 1;
+END;
+CREATE TRIGGER IF NOT EXISTS usage_hit_changed AFTER UPDATE OF count ON hits WHEN NEW.page NOT LIKE 'diag:%' BEGIN
+  UPDATE usage_totals SET visits = visits + NEW.count - OLD.count WHERE id = 1;
+END;
+CREATE TRIGGER IF NOT EXISTS usage_hit_removed AFTER DELETE ON hits WHEN OLD.page NOT LIKE 'diag:%' BEGIN
+  UPDATE usage_totals SET visits = visits - OLD.count WHERE id = 1;
+END;
+INSERT INTO usage_totals (id, visitors, visits)
+  SELECT 1, (SELECT COUNT(*) FROM visitors_all), (SELECT COALESCE(SUM(count), 0) FROM hits WHERE page NOT LIKE 'diag:%') WHERE true
+  ON CONFLICT(id) DO UPDATE SET visitors = excluded.visitors, visits = excluded.visits;
+
+-- אינדקסים (13.12.2026): רשימת ההערות הממתינות וספירת הנפילות לפי זמן — בלי לעבור על כל ההערות
+CREATE INDEX IF NOT EXISTS feedback_status ON feedback(status, id);
+CREATE INDEX IF NOT EXISTS feedback_created ON feedback(created_at);

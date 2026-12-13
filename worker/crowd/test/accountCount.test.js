@@ -10,3 +10,12 @@ it("המונה הציבורי משתמש באותה ספירת חשבונות כ
   expect(await r.json()).toEqual({ totalUsers: await accountCount(DB) });
   expect(await accountCount(DB)).toBe(2);
 });
+
+it("המונה השמור (13.12.2026) עולה ויורד עם החשבונות וזהה לספירה הישירה", async () => {
+  const { fakeD1 } = await import("./fakeD1.js");
+  const db = fakeD1();
+  db.raw.prepare("INSERT INTO participants (id, created_at) VALUES ('a', 't'), ('b', 't'), ('c', 't')").run();
+  db.raw.prepare("DELETE FROM participants WHERE id = 'b'").run();
+  expect(await accountCount(db)).toBe(2);
+  expect(db.raw.prepare("SELECT n FROM account_count").get().n).toBe(db.raw.prepare("SELECT COUNT(*) AS n FROM participants").get().n);
+});
