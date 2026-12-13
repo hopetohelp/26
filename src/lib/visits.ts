@@ -41,11 +41,20 @@ export function isOwnerBrowser(search: string = typeof location === "undefined" 
   try { return localStorage.getItem(OWNER_KEY) === "1"; } catch { return false; }
 }
 
+function publicScreen(path: string): string | null {
+  if (path.startsWith("/s/")) return "/survey";
+  if (path === "/surveys/guesses") return "/community";
+  if (path.startsWith("/surveys/")) return null;
+  return path;
+}
+
 export function pingVisit(page: string) {
   if (!FEEDBACK_URL) return;
   if (isOwnerBrowser()) return;
+  const screen = publicScreen(page);
+  if (!screen) return;
   // u = יש בדפדפן חשבון באתר (דשבורד הסטטיסטיקה: "כניסות עמוד עם חשבון"); רק סימון, בלי זהות
-  fetch(`${FEEDBACK_URL}/hit`, { method: "POST", body: JSON.stringify({ page, v: visitorId(), u: getToken() ? 1 : 0 }), keepalive: true }).catch(() => {});
+  fetch(`${FEEDBACK_URL}/hit`, { method: "POST", body: JSON.stringify({ page: screen, v: visitorId(), u: getToken() ? 1 : 0 }), keepalive: true }).catch(() => {});
 }
 
 /**

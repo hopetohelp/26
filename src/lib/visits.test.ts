@@ -38,3 +38,16 @@ describe("סימון דפדפן הבעלים", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+it("מסכי הסקרים נספרים בלי מזהה של סקר או מסלול ניהול", async () => {
+  vi.stubEnv("VITE_FEEDBACK_URL", "https://fb.test");
+  const capture = vi.fn(async (_url: string, _request: RequestInit) => new Response("{}"));
+  vi.stubGlobal("fetch", capture);
+  const { pingVisit } = await import("./visits");
+  pingVisit("/surveys");
+  pingVisit("/surveys/guesses");
+  pingVisit("/s/group-survey-id");
+  pingVisit("/surveys/manage");
+  const screens = capture.mock.calls.map(([, options]) => JSON.parse(String(options.body)).page);
+  expect(screens).toEqual(["/surveys", "/community", "/survey"]);
+});
