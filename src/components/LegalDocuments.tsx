@@ -1,40 +1,64 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "./ui";
 import copy from "../lib/commonLegal.json";
 
 export const SITE_EMAIL = "hopetohelp.il@gmail.com";
 
+const sections = [
+  { id: "accessibility", label: "נגישות" },
+  { id: "privacy", label: "פרטיות" },
+  { id: "terms", label: "תנאי שימוש" },
+] as const;
+
 export function LegalFooter() {
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const content = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  function select(index: number) {
+    setActive(index);
+    if (content.current) content.current.scrollTop = 0;
+  }
   return (
     <footer className="mt-8 flex flex-wrap justify-center items-center gap-3 border-t border-line pt-4 text-sm text-ink-soft">
       <button ref={opener} type="button" className="min-h-[44px] rounded-full border border-line px-3" aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}>{copy.label}</button>
-      <p>פנו אלינו <Link className="underline" to="/ai">לצוות האתר</Link></p>
+        onClick={() => { select(0); dialog.current?.showModal(); }}>{copy.label}</button>
       <dialog ref={dialog} aria-labelledby="site-legal-title" dir="rtl"
-        className="m-auto max-h-[85vh] w-[min(40rem,calc(100%-2rem))] overflow-auto rounded-xl border border-line bg-paper-card p-4 text-ink backdrop:bg-black/45"
+        className="m-auto h-[min(34rem,calc(100dvh-2rem))] w-[min(40rem,calc(100%-2rem))] overflow-hidden rounded-xl border border-line bg-paper-card p-0 text-ink backdrop:bg-black/45"
         onClose={() => opener.current?.focus()}>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="font-bold" id="site-legal-title">{copy.label}</h2>
-          <form method="dialog"><button type="submit" className="min-h-[44px] min-w-[44px]" aria-label="סגירה">×</button></form>
-        </div>
-        <details className="border-t border-line">
-          <summary className="cursor-pointer py-3">הצהרת נגישות</summary>
-          <AccessibilityStatement inDialog />
-        </details>
-        <details className="border-t border-line">
-          <summary className="cursor-pointer py-3">מדיניות פרטיות</summary>
-          <PrivacyPolicy inDialog />
-        </details>
-        <details className="border-t border-line">
-          <summary className="cursor-pointer py-3">תנאי שימוש</summary>
-          <div className="space-y-3 pb-3">
-            {copy.terms.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-            <p>האתר מציג ניתוחים ונתונים ממקורות פומביים. ניחושים ותשובות של משתתפים משקפים את מי שבחרו להשתתף ואינם סקר מייצג. לתוצאות רשמיות יש לפנות לוועדת הבחירות המרכזית.</p>
+        <div className="flex h-full flex-col px-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="sr-only" id="site-legal-title">{copy.label}</h2>
+            <form method="dialog" className="ms-auto"><button type="submit" className="min-h-[44px] min-w-[44px]" aria-label="סגירה">×</button></form>
           </div>
-        </details>
+          <div className="grid grid-cols-3 gap-1" role="tablist" aria-label="מסמכי האתר">
+            {sections.map(({ id, label }, index) => <button key={id} ref={node => { tabs.current[index] = node; }}
+              className="min-h-[44px] rounded-md border border-line aria-selected:border-ink"
+              id={`site-tab-${id}`} aria-controls={`site-panel-${id}`} role="tab" type="button"
+              aria-selected={active === index} tabIndex={active === index ? 0 : -1}
+              onClick={() => select(index)} onKeyDown={event => {
+                const direction = { ArrowLeft: (index + 1) % 3, ArrowRight: (index + 2) % 3, Home: 0, End: 2 };
+                const target = direction[event.key as keyof typeof direction];
+                if (target === undefined) return;
+                event.preventDefault();
+                select(target);
+                tabs.current[target]?.focus();
+              }}>{label}</button>)}
+          </div>
+          <div ref={content} className="min-h-0 flex-1 overflow-y-auto py-3">
+            {sections.map(({ id }, index) => <section key={id} hidden={index !== active} role="tabpanel"
+              id={`site-panel-${id}`} aria-labelledby={`site-tab-${id}`} tabIndex={0}>
+              {id === "accessibility" ? <AccessibilityStatement inDialog /> : id === "privacy" ? <PrivacyPolicy inDialog /> :
+                <div className="space-y-3">
+                  <p>האתר פתוח לצפייה בחינם. ניחושי המשתתפים אינם סקר מייצג. לתוצאות רשמיות פנו לוועדת הבחירות המרכזית.</p>
+                  {copy.terms.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                </div>}
+            </section>)}
+          </div>
+          <p className="border-t border-line py-3">פנו אלינו <a className="underline" href={`mailto:${SITE_EMAIL}`} dir="ltr">{SITE_EMAIL}</a></p>
+        </div>
       </dialog>
     </footer>
   );
