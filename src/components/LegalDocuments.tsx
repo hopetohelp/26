@@ -54,6 +54,7 @@ export function LegalFooter() {
                 <div className="space-y-3">
                   <p>האתר פתוח לצפייה בחינם. ניחושי המשתתפים אינם סקר מייצג. לתוצאות רשמיות פנו לוועדת הבחירות המרכזית.</p>
                   {copy.terms.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                  <p>{copy.copyright}</p>
                 </div>}
             </section>)}
           </div>
