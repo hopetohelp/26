@@ -1,7 +1,7 @@
 # שרת השתתפות הגולשים ("ההשערה שלי" + דשבורד). נפרס מ-.github/workflows/crowd-worker.yml
 # סודות (wrangler secret put): IP_KEY — נוצר אוטומטית בפריסה; רשות: IP_KEY_PREV. אין מייל.
 name = "elections26-crowd"
-main = "index.js"
+main = "entrypoint.js"
 compatibility_date = "2026-09-01"
 workers_dev = true
 
