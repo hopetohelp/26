@@ -9,6 +9,7 @@ import { EmbedButton, EmbedFrame } from "./Embed";
 import DisclaimerBar from "./DisclaimerBar";
 import { embeddableFor, isEmbed } from "../lib/embed";
 import ScreenFooter from "./ScreenFooter";
+import { LegalFooter } from "./LegalDocuments";
 import { ScreenLegend } from "./ChartLegend";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import AccessCard from "./AccessCard";
@@ -417,6 +418,7 @@ function LayoutBody() {
           {(pathname === "/surveys/guesses" || pathname === "/changes") && <a href="https://votes26.bechirot.gov.il/nationalresults?lang=he" target="_blank" rel="noopener noreferrer" className="!text-ink-soft !font-normal underline">תוצאות רשמיות</a>}
           <EmbedButton />
         </ScreenFooter>}
+        <LegalFooter />
       </main>
       {(!navTop || forceBottom) && <FocusNav className="f-nav-bottom" unread={unread} />}
     </div>
