@@ -656,3 +656,53 @@ CREATE TRIGGER IF NOT EXISTS sac_flags_removed AFTER DELETE ON group_link_flags 
 CREATE TRIGGER IF NOT EXISTS sac_emails_added AFTER INSERT ON emails BEGIN DELETE FROM survey_answers_cache WHERE grp <> ''; END;
 CREATE TRIGGER IF NOT EXISTS sac_emails_changed AFTER UPDATE OF hash, participant ON emails BEGIN DELETE FROM survey_answers_cache WHERE grp <> ''; END;
 CREATE TRIGGER IF NOT EXISTS sac_emails_removed AFTER DELETE ON emails BEGIN DELETE FROM survey_answers_cache WHERE grp <> ''; END;
+
+-- קלט הצבירה השעתית בחישוב מצטבר (14.12.2026, חיסכון בקריאות המאגר; lib/aggInputs.js): הקלט נשמר ב-agg_snapshot,
+-- והטריגרים למטה רושמים ב-agg_changes כל שורה שהשתנתה בטבלאות המקור. הריצה השעתית קוראת מחדש רק את מה שנרשם ביומן.
+-- kind: v = השערה (versions.id) · p = משתתף (participants.id) · d = החלטה על השערה (version_id).
+CREATE TABLE IF NOT EXISTS agg_snapshot (
+  part TEXT PRIMARY KEY,
+  data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agg_changes (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK (kind IN ('v', 'p', 'd')),
+  key TEXT NOT NULL
+);
+-- השערות
+CREATE TRIGGER IF NOT EXISTS agg_versions_added AFTER INSERT ON versions BEGIN INSERT INTO agg_changes (kind, key) VALUES ('v', NEW.id); END;
+CREATE TRIGGER IF NOT EXISTS agg_versions_changed AFTER UPDATE ON versions BEGIN
+  INSERT INTO agg_changes (kind, key) VALUES ('v', OLD.id);
+  INSERT INTO agg_changes (kind, key) SELECT 'v', NEW.id WHERE NEW.id <> OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS agg_versions_removed AFTER DELETE ON versions BEGIN INSERT INTO agg_changes (kind, key) VALUES ('v', OLD.id); END;
+-- משתתפים והדגלים שלהם (review; google ו-verified מחושבים מ-credentials ו-emails)
+CREATE TRIGGER IF NOT EXISTS agg_participants_added AFTER INSERT ON participants BEGIN INSERT INTO agg_changes (kind, key) VALUES ('p', NEW.id); END;
+CREATE TRIGGER IF NOT EXISTS agg_participants_changed AFTER UPDATE ON participants BEGIN
+  INSERT INTO agg_changes (kind, key) VALUES ('p', OLD.id);
+  INSERT INTO agg_changes (kind, key) SELECT 'p', NEW.id WHERE NEW.id <> OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS agg_participants_removed AFTER DELETE ON participants BEGIN INSERT INTO agg_changes (kind, key) VALUES ('p', OLD.id); END;
+CREATE TRIGGER IF NOT EXISTS agg_credentials_added AFTER INSERT ON credentials WHEN NEW.kind = 'google' BEGIN INSERT INTO agg_changes (kind, key) VALUES ('p', NEW.participant); END;
+CREATE TRIGGER IF NOT EXISTS agg_credentials_changed AFTER UPDATE OF kind, participant ON credentials WHEN OLD.kind = 'google' OR NEW.kind = 'google' BEGIN
+  INSERT INTO agg_changes (kind, key) VALUES ('p', OLD.participant);
+  INSERT INTO agg_changes (kind, key) SELECT 'p', NEW.participant WHERE NEW.participant <> OLD.participant;
+END;
+CREATE TRIGGER IF NOT EXISTS agg_credentials_removed AFTER DELETE ON credentials WHEN OLD.kind = 'google' BEGIN INSERT INTO agg_changes (kind, key) VALUES ('p', OLD.participant); END;
+CREATE TRIGGER IF NOT EXISTS agg_emails_added AFTER INSERT ON emails WHEN NEW.verified = 1 BEGIN INSERT INTO agg_changes (kind, key) VALUES ('p', NEW.participant); END;
+CREATE TRIGGER IF NOT EXISTS agg_emails_changed AFTER UPDATE OF verified, participant ON emails BEGIN
+  INSERT INTO agg_changes (kind, key) VALUES ('p', OLD.participant);
+  INSERT INTO agg_changes (kind, key) SELECT 'p', NEW.participant WHERE NEW.participant <> OLD.participant;
+END;
+CREATE TRIGGER IF NOT EXISTS agg_emails_removed AFTER DELETE ON emails WHEN OLD.verified = 1 BEGIN INSERT INTO agg_changes (kind, key) VALUES ('p', OLD.participant); END;
+-- החלטות על השערות: ידניות ואישור אוטומטי
+CREATE TRIGGER IF NOT EXISTS agg_review_added AFTER INSERT ON version_review BEGIN INSERT INTO agg_changes (kind, key) VALUES ('d', NEW.version_id); END;
+CREATE TRIGGER IF NOT EXISTS agg_review_changed AFTER UPDATE ON version_review BEGIN
+  INSERT INTO agg_changes (kind, key) VALUES ('d', OLD.version_id);
+  INSERT INTO agg_changes (kind, key) SELECT 'd', NEW.version_id WHERE NEW.version_id <> OLD.version_id;
+END;
+CREATE TRIGGER IF NOT EXISTS agg_review_removed AFTER DELETE ON version_review BEGIN INSERT INTO agg_changes (kind, key) VALUES ('d', OLD.version_id); END;
+CREATE TRIGGER IF NOT EXISTS agg_accepted_added AFTER INSERT ON version_accepted_v2 BEGIN INSERT INTO agg_changes (kind, key) VALUES ('d', NEW.version_id); END;
+CREATE TRIGGER IF NOT EXISTS agg_accepted_removed AFTER DELETE ON version_accepted_v2 BEGIN INSERT INTO agg_changes (kind, key) VALUES ('d', OLD.version_id); END;
+-- כל פריסה מתחילה מבנייה מלאה (גם אם הטבלאות השתנו בפריסה עצמה)
+DELETE FROM agg_snapshot WHERE part = 'meta';
