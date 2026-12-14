@@ -27,6 +27,7 @@ import { normalizeEmail, normalizeName, emailHash, emailHasher, seal, open } fro
 import * as fb from "./lib/firebase.js";
 import { LISTS_2026 } from "./lib/lists.js";
 import { readPayload, setClosedLists } from "./lib/closed.js";
+import { loadAggInputs, moderationRows } from "./lib/aggInputs.js";
 import { setActualResults } from "./lib/results.js";
 import { slugFromName, freeSlug } from "./lib/slug.js";
 import { SAVES_UNTIL_ISO, statsBuckets, series as statSeries } from "../shared/stats.js";
@@ -809,11 +810,6 @@ async function createParticipant(env, request, now, limited = false) {
  */
 const DECISIONS_SQL = "SELECT version_id, decision FROM version_review UNION ALL SELECT a.version_id, 'approved' AS decision FROM version_accepted_v2 a WHERE a.version_id NOT IN (SELECT version_id FROM version_review)";
 
-async function loadDecisions(env) {
-  const { results } = await env.DB.prepare(DECISIONS_SQL).all();
-  return new Map((results || []).map((r) => [r.version_id, r.decision]));
-}
-
 const parseVersion = (r) => ({ id: r.id, unit: r.unit, created_at: r.created_at, payload: readPayload(r) });
 
 async function passwordCred(env, participant) {
@@ -883,8 +879,9 @@ export const NO_FILTER = { pending: new Map(), rejected: new Set(), isExcluded: 
 async function outlierFilterOn(env) {
   try { return ((await env.DB.prepare("SELECT value FROM site_settings WHERE key = 'outlier_filter'").first())?.value ?? "on") !== "off"; } catch { return true; }
 }
-async function moderationState(env) {
-  const data = await env.DB.batch([
+/** inputs: הקלט השמור של הצבירה השעתית (lib/aggInputs.js) — אותם נתונים בלי לקרוא שוב את כל המאגר. בלי inputs ⇐ קריאה מהמאגר */
+async function moderationState(env, inputs = null) {
+  const data = inputs ? moderationRows(inputs) : await env.DB.batch([
     env.DB.prepare(PARTICIPANTS_SQL),
     env.DB.prepare("SELECT v.id, v.participant, v.unit, v.created_at, v.payload FROM versions v JOIN (SELECT participant, MAX(id) AS id FROM versions WHERE unit = 'seats' GROUP BY participant) m ON v.id = m.id"),
     env.DB.prepare(DECISIONS_SQL),
@@ -2391,10 +2388,12 @@ export async function runAnomaly(env, now, aggregationId) {
 export async function runAggregation(env, now) {
   const aggregationId = "agg-" + hourOf(now);
   await runAnomaly(env, now, aggregationId);
+  // הקלט בחישוב מצטבר (הכרעת בעלים 14.12.2026): התמונה השמורה + רק השורות שהשתנו מאז הריצה הקודמת. אחרי runAnomaly, כי היא מסמנת משתתפים
+  const inputs = await loadAggInputs(env.DB, { participantsSql: PARTICIPANTS_SQL, now });
   // אישור אוטומטי לצמיתות של השערות תקינות ושל ממתינות שנכנסו לטווח (moderationState כותב את version_accepted_v2)
-  await moderationState(env);
-  const participants = (await env.DB.prepare(PARTICIPANTS_SQL).all()).results || [];
-  const versions = ((await env.DB.prepare("SELECT id, participant, unit, created_at, payload FROM versions ORDER BY id").all()).results || []).map((r) => ({
+  const { mod: modState } = await moderationState(env, inputs);
+  const participants = inputs.participants;
+  const versions = inputs.versions.map((r) => ({
     ...r,
     payload: readPayload(r),
   }));
@@ -2409,7 +2408,8 @@ export async function runAggregation(env, now) {
   const wasOpen = !!previousDash?.open && previousDash.policy === DASHBOARD_POLICY;
   const names = (await env.DB.prepare("SELECT composition, name FROM bloc_display_names WHERE status = 'approved'").all()).results || [];
   const blocNames = Object.fromEntries(names.map(r => [r.composition,r.name]));
-  const decisions = await loadDecisions(env);
+  // ההחלטות אחרי הכתיבות של moderationState — זהה לקריאת DECISIONS_SQL מהמאגר אחריהן
+  const decisions = modState.decisions;
   const res = aggregate({ blocNames, wasOpen, participants, versions, now: iso(now), previous, lastDailyDay: dailyRow ? JSON.parse(dailyRow.json).day : null, aggregationId, decisions, moderation: (await outlierFilterOn(env)) ? null : NO_FILTER });
   const ins = (section, json, publishedAt, contributors = 0, snapshot = null) =>
     env.DB.prepare("INSERT INTO aggregates (aggregation_id, published_at, section, json, contributors, snapshot) VALUES (?, ?, ?, ?, ?, ?)").bind(
