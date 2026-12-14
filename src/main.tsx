@@ -144,6 +144,8 @@ createRoot(document.getElementById("root")!).render(
     <RootErrorBoundary>
     <HashRouter>
       <Routes>
+        {/* חיבור עוזר AI: מסך קטן ייעודי בלי סרגל האתר — נפתח בחלון הקופץ של העוזר (הכרעת בעלים 14.12.2026) */}
+        <Route path="connect" element={<Suspense fallback={<p className="text-ink-soft p-4">טוען…</p>}><Connect /></Suspense>} />
         <Route element={<Layout />}>
           {/* מסך הבית עבר ללשונית "האחרונים" במסך "סקרים"; "/" ⇐ "תוצאות" (הכרעת בעלים 28.10.2026) */}
           <Route index element={<Navigate to="/changes" replace />} />
@@ -184,7 +186,6 @@ createRoot(document.getElementById("root")!).render(
           <Route path="account" element={<Support />} />
           <Route path="ai" element={<AiScreen />} />
           <Route path="support" element={<SupportMoved />} />
-          <Route path="connect" element={<Connect />} />
           <Route path="verify-email" element={<VerifyEmail />} />
           <Route path="reset-password" element={<ResetPassword />} />
           <Route path="surveys" element={<Suspense fallback={<p className="text-ink-soft">טוען…</p>}><SurveysScreen /></Suspense>} />
