@@ -704,5 +704,31 @@ END;
 CREATE TRIGGER IF NOT EXISTS agg_review_removed AFTER DELETE ON version_review BEGIN INSERT INTO agg_changes (kind, key) VALUES ('d', OLD.version_id); END;
 CREATE TRIGGER IF NOT EXISTS agg_accepted_added AFTER INSERT ON version_accepted_v2 BEGIN INSERT INTO agg_changes (kind, key) VALUES ('d', NEW.version_id); END;
 CREATE TRIGGER IF NOT EXISTS agg_accepted_removed AFTER DELETE ON version_accepted_v2 BEGIN INSERT INTO agg_changes (kind, key) VALUES ('d', OLD.version_id); END;
+-- חברי הקבוצות בתמונה השמורה (15.12.2026): כל שינוי שעשוי להשפיע על חברות בקבוצה מקדם את המונה g,
+-- והחברות נקראת מחדש בשלמותה רק כשהמונה זז. אותן טבלאות כמו ב-groupParticipants וב-sac_*.
+CREATE TABLE IF NOT EXISTS agg_flags (
+  name TEXT PRIMARY KEY,
+  n INTEGER NOT NULL DEFAULT 0
+);
+-- רק שינוי שבאמת יכול להזיז חבר (מייל ברשימה שיש לו חשבון, כניסה בקישור שהספירה שלו פעילה) מקדם את המונה,
+-- כדי שייבוא רשימה של מיילים שלא נרשמו או הרשמה של מי שאינו ברשימה לא יגרמו לקריאה מחדש של כל החברות.
+CREATE TRIGGER IF NOT EXISTS agg_g_members_added AFTER INSERT ON group_members WHEN EXISTS (SELECT 1 FROM emails WHERE hash = NEW.email_hash) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_members_changed AFTER UPDATE ON group_members WHEN EXISTS (SELECT 1 FROM emails WHERE hash = NEW.email_hash) OR EXISTS (SELECT 1 FROM emails WHERE hash = OLD.email_hash) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_members_removed AFTER DELETE ON group_members WHEN EXISTS (SELECT 1 FROM emails WHERE hash = OLD.email_hash) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_managers_added AFTER INSERT ON group_managers WHEN EXISTS (SELECT 1 FROM emails WHERE hash = NEW.email_hash) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_managers_changed AFTER UPDATE ON group_managers WHEN EXISTS (SELECT 1 FROM emails WHERE hash = NEW.email_hash) OR EXISTS (SELECT 1 FROM emails WHERE hash = OLD.email_hash) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_managers_removed AFTER DELETE ON group_managers WHEN EXISTS (SELECT 1 FROM emails WHERE hash = OLD.email_hash) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_joins_added AFTER INSERT ON group_link_joins WHEN EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = NEW.group_id AND flag = 'all' AND on_ = 1) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_joins_changed AFTER UPDATE ON group_link_joins WHEN EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = NEW.group_id AND flag = 'all' AND on_ = 1) OR EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = OLD.group_id AND flag = 'all' AND on_ = 1) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_joins_removed AFTER DELETE ON group_link_joins WHEN EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = OLD.group_id AND flag = 'all' AND on_ = 1) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_first_added AFTER INSERT ON group_link_first WHEN EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = NEW.group_id AND flag = 'first' AND on_ = 1) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_first_changed AFTER UPDATE ON group_link_first WHEN EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = NEW.group_id AND flag = 'first' AND on_ = 1) OR EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = OLD.group_id AND flag = 'first' AND on_ = 1) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_first_removed AFTER DELETE ON group_link_first WHEN EXISTS (SELECT 1 FROM group_link_flags WHERE group_id = OLD.group_id AND flag = 'first' AND on_ = 1) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_flags_added AFTER INSERT ON group_link_flags BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_flags_changed AFTER UPDATE ON group_link_flags BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_flags_removed AFTER DELETE ON group_link_flags BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_emails_added AFTER INSERT ON emails WHEN (EXISTS (SELECT 1 FROM group_members WHERE email_hash = NEW.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = NEW.hash)) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_emails_changed AFTER UPDATE OF hash, participant ON emails WHEN (EXISTS (SELECT 1 FROM group_members WHERE email_hash = NEW.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = NEW.hash)) OR (EXISTS (SELECT 1 FROM group_members WHERE email_hash = OLD.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = OLD.hash)) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+CREATE TRIGGER IF NOT EXISTS agg_g_emails_removed AFTER DELETE ON emails WHEN (EXISTS (SELECT 1 FROM group_members WHERE email_hash = OLD.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = OLD.hash)) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
 -- כל פריסה מתחילה מבנייה מלאה (גם אם הטבלאות השתנו בפריסה עצמה)
 DELETE FROM agg_snapshot WHERE part = 'meta';

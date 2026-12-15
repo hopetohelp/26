@@ -115,4 +115,66 @@ describe("incremental hourly aggregation", () => {
     expect(many.rebuilt).toBe(true);
     expect(many.participants.length).toBe(2101);
   });
+
+  // 15.12.2026: גם הסטטיסטיקה החיה ודפי הניהול קוראים מהתמונה — חברי הקבוצות נשמרים, ושני קוראים במקביל לא דורסים זה את זה
+  it("keeps group members and refreshes them only when membership can change", async () => {
+    const db = fakeD1();
+    const t = Date.parse("2026-10-05T10:00:00Z");
+    const sql = "SELECT p.id, p.review, 0 AS google, 1 AS verified FROM participants p";
+    const groupsSql = "SELECT m.group_id, e.participant FROM emails e JOIN group_members m ON m.email_hash = e.hash";
+    const run = (sql2, ...a) => db.raw.prepare(sql2).run(...a);
+    run("INSERT INTO groups (id, name_enc, created_at) VALUES ('g', 'x', 'x')");
+    for (const id of ["a", "b"]) {
+      run("INSERT INTO participants (id, created_at) VALUES (?, ?)", id, iso(t));
+      run("INSERT INTO emails (hash, participant, enc, source, verified, created_at) VALUES (?, ?, 'e', 'password', 1, ?)", "h" + id, id, iso(t));
+    }
+    run("INSERT INTO group_members (group_id, email_hash) VALUES ('g', 'ha')");
+    const load = (now) => loadAggInputs(db, { participantsSql: sql, groupsSql, now });
+    expect((await load(t)).groups).toEqual([{ group_id: "g", participant: "a" }]);
+    const flag = () => db.raw.prepare("SELECT COALESCE((SELECT n FROM agg_flags WHERE name = 'g'), 0) AS n").get().n;
+    const before = flag();
+    // מייל שלא נרשם ברשימה, או הרשמה של מי שאינו ברשימה — לא משנים חברות ולא מזיזים את המונה
+    run("INSERT INTO group_members (group_id, email_hash) VALUES ('g', 'nobody')");
+    run("INSERT INTO participants (id, created_at) VALUES ('c', ?)", iso(t));
+    run("INSERT INTO emails (hash, participant, enc, source, verified, created_at) VALUES ('hc', 'c', 'e', 'password', 1, ?)", iso(t));
+    expect(flag()).toBe(before);
+    // חבר שנרשם — המונה זז, והחברות נקראת מחדש
+    run("INSERT INTO group_members (group_id, email_hash) VALUES ('g', 'hb')");
+    expect(flag()).toBe(before + 1);
+    const next = await load(t + 60_000);
+    expect(next.groups.map((r) => r.participant).sort()).toEqual(["a", "b"]);
+    expect(next.rebuilt).toBe(false);
+    // הצבירה השעתית (בלי חברות) לא מוחקת את החברות השמורה
+    await loadAggInputs(db, { participantsSql: sql, now: t + 120_000 });
+    run("UPDATE participants SET review = 1 WHERE id = 'a'");
+    await loadAggInputs(db, { participantsSql: sql, now: t + 180_000 });
+    expect(JSON.parse(db.raw.prepare("SELECT data FROM agg_snapshot WHERE part = 'g'").get().data)).toHaveLength(2);
+  });
+
+  it("a writer that read an older copy does not overwrite a newer one", async () => {
+    const db = fakeD1();
+    const t = Date.parse("2026-10-05T10:00:00Z");
+    const sql = "SELECT p.id, p.review, 0 AS google, 1 AS verified FROM participants p";
+    db.raw.prepare("INSERT INTO participants (id, created_at) VALUES ('a', ?)").run(iso(t));
+    await loadAggInputs(db, { participantsSql: sql, now: t });
+    db.raw.prepare("INSERT INTO participants (id, created_at) VALUES ('b', ?)").run(iso(t));
+    // קורא איטי: קרא את התמונה לפני שאחר שמר, וכותב אחריו
+    const realBatch = db.batch.bind(db);
+    let held = null;
+    db.batch = async (stmts) => {
+      if (!held && stmts.some((s) => /UPDATE agg_snapshot SET data/.test(s.sql))) { held = stmts; return new Promise(() => {}); }
+      return realBatch(stmts);
+    };
+    loadAggInputs(db, { participantsSql: sql, now: t + 1000 });
+    await new Promise((r) => setTimeout(r, 0));
+    db.batch = realBatch;
+    db.raw.prepare("INSERT INTO participants (id, created_at) VALUES ('c', ?)").run(iso(t));
+    const fresh = await loadAggInputs(db, { participantsSql: sql, now: t + 2000 });
+    expect(fresh.saved).toBe(true);
+    const late = await realBatch(held);
+    expect(late[0].meta.changes).toBe(0);
+    const after = await loadAggInputs(db, { participantsSql: sql, now: t + 3000 });
+    expect(after.participants.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    expect(after.changes).toBe(0);
+  });
 });

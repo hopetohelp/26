@@ -378,7 +378,7 @@ async function logGroupSizes(env, now) {
  * ניחוש שנדחה — אף פעם; מייל שלא אומת — תמיד. members = null ⇐ כל הניחושים.
  */
 async function countedGuessers(env, members) {
-  const { latest, mod, review } = await moderationState(env);
+  const { latest, mod, review } = await moderationState(env, await liveInputs(env));
   return new Set(latest.filter((v) => (!members || members.has(v.participant)) && !review.has(v.participant) && !mod.isExcluded(v) && !mod.rejected.has(v.id) && !mod.pending.has(v.id)).map((v) => v.participant));
 }
 
@@ -392,14 +392,24 @@ async function logVisit(env, participant, now) {
 
 /** חברי הקבוצה (מזהי משתתפים) — אותה הגדרה כמו בכל מספרי הקבוצה */
 async function groupMemberSet(env, id) {
-  return new Set(((await env.DB.prepare(`SELECT DISTINCT participant FROM (${groupParticipants({ group: "?1" })})`).bind(id).all()).results || []).map((r) => r.participant));
+  // מהחברות השמורה (הכרעת בעלים 15.12.2026) — אותה הגדרה כמו GROUP_MEMBERS_SQL, בלי לעבור על כל המיילים בכל בקשה
+  const { groups } = await liveInputs(env, true);
+  return new Set(groups.filter((r) => r.group_id === id).map((r) => r.participant));
+}
+
+/**
+ * הקלט העדכני מהתמונה השמורה (lib/aggInputs.js): כל המשתתפים, ההשערות וההחלטות, ולפי בקשה גם חברי הקבוצות.
+ * במקום לקרוא את כל הטבלאות בכל חישוב של הסטטיסטיקה החיה או של דפי הניהול — רק את מה שהשתנה (הכרעת בעלים 15.12.2026).
+ */
+function liveInputs(env, withGroups = false) {
+  return loadAggInputs(env.DB, { participantsSql: PARTICIPANTS_SQL, groupsSql: withGroups ? GROUP_MEMBERS_SQL : null, now: clock(env) });
 }
 
 /**
  * ההשערה האחרונה של כל גולש לממשק האישור, בסדר אקראי ובלי מזהה. members = רק חברי קבוצה (למנהל הקבוצה), ואז בלי נתוני פעילות.
  */
 async function guessRows(env, members = null) {
-  const { latest, mod, review, verified, blocsBy } = await moderationState(env);
+  const { latest, mod, review, verified, blocsBy } = await moderationState(env, await liveInputs(env));
   // פעילות לכל משתתף (הכרעת בעלים 10.10.2026): הצבעה שמורה, סך שמירות, מועד הרשמה, כניסה אחרונה ומספר כניסות. בלי מזהה בתשובה.
   const activity = new Map();
   if (!members) {
@@ -453,7 +463,7 @@ async function decideGuess(env, body, now, members = null) {
   const decision = body.decision;
   if (!["approved", "rejected", "clear"].includes(decision)) throw bad("decision");
   if (typeof body.salt !== "string" || typeof body.handle !== "string" || !/^[\w-]{8,40}$/.test(body.salt) || !/^[0-9a-f]{32}$/.test(body.handle)) throw bad("handle");
-  const { latest } = await moderationState(env);
+  const { latest } = await moderationState(env, await liveInputs(env));
   let target = null;
   for (const v of latest) {
     if (members && !members.has(v.participant)) continue;
@@ -2295,16 +2305,13 @@ async function computeDashboard(env) {
   // תמונה עדכנית, בלי כתיבה ובלי להמתין למשימה השעתית.
   // התשובות האישיות נשארות בשרת; רק התוצאה המצטברת יוצאת לדפדפן.
   const now = iso(clock(env));
-  const data = await env.DB.batch([
-    env.DB.prepare(PARTICIPANTS_SQL),
-    env.DB.prepare("SELECT id, participant, unit, created_at, payload FROM versions ORDER BY id"),
-    env.DB.prepare("SELECT composition, name FROM bloc_display_names WHERE status = 'approved'"),
-    env.DB.prepare(DECISIONS_SQL),
-  ]);
-  const participants = data[0].results || [];
-  const decisions = new Map((data[3].results || []).map((r) => [r.version_id, r.decision]));
-  const versions = (data[1].results || []).map(r => ({ ...r, payload: readPayload(r) }));
-  const blocNames = Object.fromEntries((data[2].results || []).map(r => [r.composition, r.name]));
+  // הקלט מהתמונה השמורה + רק מה שהשתנה (הכרעת בעלים 15.12.2026), במקום לקרוא בכל חישוב את כל המשתתפים, ההשערות וחברי הקבוצות
+  const inputs = await liveInputs(env, true);
+  const names = (await env.DB.prepare("SELECT composition, name FROM bloc_display_names WHERE status = 'approved'").all()).results || [];
+  const participants = inputs.participants;
+  const decisions = new Map(moderationRows(inputs)[2].results.map((r) => [r.version_id, r.decision]));
+  const versions = inputs.versions.map((r) => ({ ...r, payload: readPayload(r) }));
+  const blocNames = Object.fromEntries(names.map((r) => [r.composition, r.name]));
   const res = aggregate({ participants, versions, now, blocNames, decisions, moderation: (await outlierFilterOn(env)) ? null : NO_FILTER, aggregationId: `live-${now}` });
   // הפודיום: מי במקום — נשאר בשרת (podiumIds, ל-/me); לדפדפן יוצאים רק הנתונים והשם הציבורי שבחר המשתתף (הכרעת בעלים 28.10.2026)
   const top = res.dashboard.seats?.podium ?? [];
@@ -2314,15 +2321,15 @@ async function computeDashboard(env) {
     try { names = new Map(((await env.DB.prepare("SELECT participant, name FROM podium_names").all()).results || []).map((r) => [r.participant, r.name])); } catch { /* בלי טבלה — בלי שמות */ }
     res.dashboard.seats.podium = top.map(({ p, ...t }) => ({ ...t, name: names.get(p) ?? null }));
   }
-  return { dashboard: res.dashboard, pending: res.pending, podiumIds, groups: await groupDashboards(env, { participants, versions, now, blocNames, decisions, mod: res.mod }) };
+  return { dashboard: res.dashboard, pending: res.pending, podiumIds, groups: await groupDashboards(env, { participants, versions, now, blocNames, decisions, mod: res.mod, memberRows: inputs.groups }) };
 }
 
 /**
  * הדשבורד של כל קבוצה (docs/פילוח-קבוצות-תכנון.md): אותו חישוב על החברים בלבד — חשבון שאחד המיילים המאומתים שלו ברשימת הקבוצה.
  * החריגות נקבעות מול כלל המשתתפים. מתחת ל-GROUP_MIN משתתפים — רק הודעה, בלי שום נתון.
  */
-async function groupDashboards(env, { participants, versions, now, blocNames, decisions, mod }) {
-  const rows = (await env.DB.prepare(GROUP_MEMBERS_SQL).all()).results || [];
+async function groupDashboards(env, { participants, versions, now, blocNames, decisions, mod, memberRows = null }) {
+  const rows = memberRows ?? ((await env.DB.prepare(GROUP_MEMBERS_SQL).all()).results || []);
   const byGroup = new Map();
   for (const r of rows) (byGroup.get(r.group_id) ?? byGroup.set(r.group_id, new Set()).get(r.group_id)).add(r.participant);
   const out = new Map();
