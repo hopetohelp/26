@@ -43,17 +43,30 @@ const gObj = (a) => ({ group_id: a[0], participant: a[1] });
  *     rebuilt: boolean, changes: number, saved: boolean }
  */
 export async function loadAggInputs(db, { participantsSql, groupsSql = null, now }) {
-  let state = null;
-  try {
-    state = await readState(db);
-  } catch {
-    state = null; // הטבלאות עוד לא קיימות, או חלק פגום — בונים מחדש
+  let state = await safeRead(db);
+  const due = !usable(state) || now - state.snap.meta.builtAt >= REBUILD_MS || state.changes.length > MAX_CHANGES;
+  if (due) {
+    // בנייה מלאה אחת בכל פעם (15.12.2026): אחרי פריסה ארבע בקשות בנו את התמונה במקביל, כל אחת כ־15 אלף שורות
+    const until = await claimRebuild(db, now);
+    if (until !== null) {
+      try {
+        return await rebuild(db, { participantsSql, groupsSql, now, oldMeta: state?.metaRaw ?? null });
+      } finally {
+        await releaseRebuild(db, until);
+      }
+    }
+    // בקשה אחרת בונה עכשיו. יש תמונה תקינה (רק ישנה) ⇐ ממשיכים ממנה בחישוב המצטבר, שהוא מדויק בכל מקרה.
+    // אין תמונה ⇐ מחכים לבנייה של הבקשה האחרת, ורק אם היא לא הסתיימה בונים לבד (כמו קודם)
+    for (const ms of REBUILD_WAIT_MS) {
+      if (usable(state)) break;
+      await sleep(ms);
+      state = await safeRead(db);
+    }
+    if (!usable(state)) return rebuild(db, { participantsSql, groupsSql, now, oldMeta: state?.metaRaw ?? null });
   }
-  const snap = state?.snap;
-  if (!snap || snap.meta.v !== SNAPSHOT_VERSION || now - snap.meta.builtAt >= REBUILD_MS) return rebuild(db, { participantsSql, groupsSql, now, oldMeta: state?.metaRaw ?? null });
+  const snap = state.snap;
 
   const changes = state.changes;
-  if (changes.length > MAX_CHANGES) return rebuild(db, { participantsSql, groupsSql, now, oldMeta: state.metaRaw });
   const groupsStale = !!groupsSql && (snap.meta.g !== state.flagG || !snap.parts.g);
   if (!changes.length && !groupsStale) return { ...expand(snap, !!groupsSql), rebuilt: false, changes: 0, saved: false };
 
@@ -127,6 +140,41 @@ export async function loadAggInputs(db, { participantsSql, groupsSql = null, now
 }
 
 const FLAG_G_SQL = "SELECT COALESCE((SELECT n FROM agg_flags WHERE name = 'g'), 0) AS n";
+
+/** נעילת הבנייה המלאה: שורה ב-agg_flags (name = 'rb') עם הזמן שעד אליו היא תפוסה. נעילה שלא שוחררה (קריסה) פגה מעצמה */
+export const REBUILD_LOCK_MS = 60_000;
+/** כמה לחכות לבנייה של בקשה אחרת כשאין תמונה בכלל (בערך 5 שניות בסך הכול) */
+export const REBUILD_WAIT_MS = [700, 1500, 3000];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const usable = (state) => !!state?.snap && state.snap.meta.v === SNAPSHOT_VERSION;
+
+async function safeRead(db) {
+  try {
+    return await readState(db);
+  } catch {
+    return null; // הטבלאות עוד לא קיימות, או חלק פגום — בונים מחדש
+  }
+}
+
+/** ⇐ הזמן שעד אליו הנעילה שלנו, או null כשבקשה אחרת מחזיקה בה */
+async function claimRebuild(db, now) {
+  const until = now + REBUILD_LOCK_MS;
+  try {
+    const [r] = await db.batch([
+      db.prepare("INSERT INTO agg_flags (name, n) VALUES ('rb', ?1) ON CONFLICT(name) DO UPDATE SET n = excluded.n WHERE agg_flags.n < ?2").bind(until, now),
+    ]);
+    return (r?.meta?.changes ?? 0) > 0 ? until : null;
+  } catch {
+    return until; // בלי טבלת הדגלים — בונים כמו קודם
+  }
+}
+async function releaseRebuild(db, until) {
+  try {
+    await db.batch([db.prepare("UPDATE agg_flags SET n = 0 WHERE name = 'rb' AND n = ?").bind(until)]);
+  } catch {
+    // הנעילה תפוג מעצמה
+  }
+}
 
 /** בנייה מלאה: כל הקלט בטרנזקציה אחת, יחד עם נקודת היומן שעד אליה הוא עדכני */
 async function rebuild(db, { participantsSql, groupsSql, now, oldMeta }) {
