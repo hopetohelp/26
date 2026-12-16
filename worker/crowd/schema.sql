@@ -730,5 +730,13 @@ CREATE TRIGGER IF NOT EXISTS agg_g_flags_removed AFTER DELETE ON group_link_flag
 CREATE TRIGGER IF NOT EXISTS agg_g_emails_added AFTER INSERT ON emails WHEN (EXISTS (SELECT 1 FROM group_members WHERE email_hash = NEW.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = NEW.hash)) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
 CREATE TRIGGER IF NOT EXISTS agg_g_emails_changed AFTER UPDATE OF hash, participant ON emails WHEN (EXISTS (SELECT 1 FROM group_members WHERE email_hash = NEW.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = NEW.hash)) OR (EXISTS (SELECT 1 FROM group_members WHERE email_hash = OLD.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = OLD.hash)) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
 CREATE TRIGGER IF NOT EXISTS agg_g_emails_removed AFTER DELETE ON emails WHEN (EXISTS (SELECT 1 FROM group_members WHERE email_hash = OLD.hash) OR EXISTS (SELECT 1 FROM group_managers WHERE email_hash = OLD.hash)) BEGIN INSERT INTO agg_flags (name, n) VALUES ('g', 1) ON CONFLICT(name) DO UPDATE SET n = n + 1; END;
+-- המספרים הכלליים של מסך הניהול (15.12.2026, חיסכון בקריאות): נשמרים ל־ADMIN_STATS_MS בקוד, ונבנים מחדש ביום חדש
+CREATE TABLE IF NOT EXISTS admin_stats_cache (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  data TEXT NOT NULL,
+  computed_at INTEGER NOT NULL,
+  day TEXT NOT NULL
+);
+-- נעילה של הבנייה המלאה של התמונה השמורה (agg_flags, name = 'rb', n = עד מתי בזמן המחשב): רק בקשה אחת בונה בכל פעם
 -- כל פריסה מתחילה מבנייה מלאה (גם אם הטבלאות השתנו בפריסה עצמה)
 DELETE FROM agg_snapshot WHERE part = 'meta';

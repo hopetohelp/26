@@ -177,4 +177,30 @@ describe("incremental hourly aggregation", () => {
     expect(after.participants.map((p) => p.id)).toEqual(["a", "b", "c"]);
     expect(after.changes).toBe(0);
   });
+
+  // 15.12.2026: אחרי פריסה ארבע בקשות בנו את התמונה במקביל. עכשיו רק אחת בונה, והשאר מחכות לה או ממשיכות מהתמונה הקיימת
+  it("only one full build runs at a time", async () => {
+    const db = fakeD1();
+    const t = Date.parse("2026-10-05T10:00:00Z");
+    const sql = "SELECT p.id, p.review, 0 AS google, 1 AS verified FROM participants p";
+    for (const id of ["a", "b", "c"]) db.raw.prepare("INSERT INTO participants (id, created_at) VALUES (?, ?)").run(id, iso(t));
+    const realBatch = db.batch.bind(db);
+    let builds = 0;
+    db.batch = async (stmts) => {
+      if (stmts.some((s) => /FROM versions ORDER BY id/.test(s.sql))) builds++;
+      await new Promise((r) => setTimeout(r, 20)); // כמו מאגר אמיתי ברשת: הבקשות חופפות
+      return realBatch(stmts);
+    };
+    const four = await Promise.all([0, 1, 2, 3].map((i) => loadAggInputs(db, { participantsSql: sql, now: t + i })));
+    expect(builds).toBe(1);
+    for (const r of four) expect(r.participants.map((p) => p.id)).toEqual(["a", "b", "c"]);
+    // התמונה בת יום: רק אחת בונה, והשאר ממשיכות מהתמונה הקיימת בחישוב המצטבר
+    db.raw.prepare("INSERT INTO participants (id, created_at) VALUES ('d', ?)").run(iso(t));
+    builds = 0;
+    const late = await Promise.all([0, 1, 2].map((i) => loadAggInputs(db, { participantsSql: sql, now: t + 25 * HOUR + i })));
+    expect(builds).toBe(1);
+    for (const r of late) expect(r.participants.map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
+    // הנעילה משתחררת: הבנייה הבאה לא מחכה
+    expect(db.raw.prepare("SELECT n FROM agg_flags WHERE name = 'rb'").get().n).toBe(0);
+  });
 });

@@ -460,6 +460,23 @@ describe("מנהל לפי חשבון ומספרי ניהול", () => {
     const stats = (await asAdmin(KEY, "/admin/support")).data.stats;
     expect(stats).toMatchObject({ verifiedEmails: 1, googleAccounts: 1 });
   });
+
+  // 15.12.2026 (חיסכון בקריאות): המספרים הכלליים נשמרים 10 דקות, ונבנים מחדש אחריהן או ביום חדש
+  it("מספרי הניהול נשמרים 10 דקות", async () => {
+    const KEY = "k".repeat(40);
+    await env.DB.prepare("INSERT INTO admin_keys (hash, created_at) VALUES (?, ?)").bind(await sha256(KEY), "x").run();
+    await call("/auth/register", { body: { email: "one@example.com", password: PW } });
+    const today = async () => (await asAdmin(KEY, "/admin/support")).data.stats;
+    expect((await today()).participantsToday).toBe(1);
+    await call("/auth/register", { body: { email: "two@example.com", password: PW } });
+    const s1 = await today();
+    expect(s1.participantsToday).toBe(1); // מהמטמון
+    expect(s1.participants).toBe(2); // מונה החשבונות עדכני תמיד
+    const NOW = env.NOW;
+    env.NOW = () => NOW() + 10 * 60_000;
+    expect((await today()).participantsToday).toBe(2);
+    env.NOW = NOW;
+  });
 });
 
 describe("סטטיסטיקות: כולם נספרים, עם הערה כמה מאומתים (הכרעת בעלים 9.10.2026)", () => {
