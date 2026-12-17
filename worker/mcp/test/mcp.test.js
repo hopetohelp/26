@@ -234,7 +234,7 @@ describe("הכלים", () => {
 describe("שיחה עם צוות האתר (שלב 3)", () => {
   it("הודעה לצוות: נכנסת לשיחה של המשתמש עם סוג הפנייה, ומסומנת במסך הניהול כנכתבה דרך העוזר", async () => {
     const { access, web } = await connect();
-    const sent = await call("/mcp", "team_write", { action: "send_message", topic: "theory", text: "למה הממוצע שונה מהסקר האחרון?" }, access);
+    const sent = await call("/mcp", "team_write", { action: "send", topic: "theory", text: "למה הממוצע שונה מהסקר האחרון?" }, access);
     expect(sent.data.result.isError).toBe(false);
     const conv = (await call("/mcp", "team_read", { view: "conversation" }, access)).data.result.structuredContent;
     expect(conv.thread.messages.at(-1).text).toBe("[שיפור או שאלה] למה הממוצע שונה מהסקר האחרון?");
@@ -252,7 +252,7 @@ describe("שיחה עם צוות האתר (שלב 3)", () => {
 
   it("השהיה ונוהל ההערות חלים כמו שהם: תשובת צוות למשתתף בהשהיה הופכת לטיוטה", async () => {
     const { access } = await connect();
-    await call("/mcp", "team_write", { action: "send_message", topic: "theory", text: "שאלה" }, access);
+    await call("/mcp", "team_write", { action: "send", topic: "theory", text: "שאלה" }, access);
     const p = crowdEnv.DB.raw.prepare("SELECT participant FROM agent_sessions").get().participant;
     feedbackEnv.DB.raw.prepare("INSERT INTO held (kind, target, created_at, reason) VALUES ('support', ?, '2026-10-05', 'בדיקה')").run(p);
     feedbackEnv.DB.raw.prepare("INSERT INTO support_messages (participant, created_at, author, text) VALUES (?, ?, 'team', 'תשובה')").run(p, "2026-10-05T10:06:00Z");
@@ -263,7 +263,7 @@ describe("שיחה עם צוות האתר (שלב 3)", () => {
 
   it("מנהל דרך העוזר: קורא פניות, עונה, מאשר טיוטה ומשחרר השהיה — כמו במסך הניהול; מפתח ה-AI נשאר רק במסך", async () => {
     const user = await connect();
-    await call("/mcp", "team_write", { action: "send_message", topic: "theory", text: "שאלה למנהל" }, user.access);
+    await call("/mcp", "team_write", { action: "send", topic: "theory", text: "שאלה למנהל" }, user.access);
     const p = crowdEnv.DB.raw.prepare("SELECT participant FROM agent_sessions").get().participant;
     const { access, web: adminWeb } = await connect({ admin: true });
     const res = await call("/mcp", "admin_read", { view: "conversations" }, access);
@@ -290,7 +290,7 @@ describe("שיחה עם צוות האתר (שלב 3)", () => {
   });
 
   it("בכתובת הציבורית — אין שיחה", async () => {
-    const r = await call("/public", "team_write", { action: "send_message", topic: "other", text: "x" });
+    const r = await call("/public", "team_write", { action: "send", topic: "other", text: "x" });
     expect(r.data.result.structuredContent.error.code).toBe("needs_login");
   });
 });

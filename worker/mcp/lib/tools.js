@@ -427,7 +427,7 @@ export const OPERATIONS = [
     },
   },
   {
-    tool: "team_write", op: "send_message",
+    tool: "team_write", op: "send",
     title: "הודעה לצוות האתר",
     audience: "user",
     kind: "write",
