@@ -3,11 +3,34 @@
 
 שני ממוצעים גלויים: `polls.mean` ו-`polls.adjusted`. המודל והתרחישים נשמרים למחקר מפורש ואינם נכללים בהשוואת ברירת המחדל. `selection.firms` בוחר מזהי מכונים מתוך `sourceOptions`; המשקל נשאר שווה לכל סדרת מכון–מזמין אחרונה בחלון.
 
-`get_past_results` כולל כנסת 20. `get_locality_results` מציג את כל הקולות לפי יישוב, עם חיפוש ודפדוף ומעטפות חיצוניות בנפרד. `get_poll_accuracy.lastPollErrors` כולל את הסקר האחרון לכל מכון, הפער המפלגתי המרבי ופערי גושים בנקודות אחוז ממושבי הכנסת. ראיות לכרטיס: `official.locality.votes` עם `ids: [סמל יישוב, אותיות רשימה]`; `accuracy.lastPoll.maxPartyPp` עם מזהה סקר; `accuracy.lastPoll.blocPp` עם מזהה סקר ומזהה גוש. בכל אלה נדרש `election`.
+`results_read` (view `past_results`) כולל כנסת 20. view `localities` מציג את כל הקולות לפי יישוב, עם חיפוש ודפדוף ומעטפות חיצוניות בנפרד. `polls_read` (view `accuracy`, השדה `lastPollErrors`) כולל את הסקר האחרון לכל מכון, הפער המפלגתי המרבי ופערי גושים בנקודות אחוז ממושבי הכנסת. ראיות לכרטיס: `official.locality.votes` עם `ids: [סמל יישוב, אותיות רשימה]`; `accuracy.lastPoll.maxPartyPp` עם מזהה סקר; `accuracy.lastPoll.blocPp` עם מזהה סקר ומזהה גוש. בכל אלה נדרש `election`.
 
 העדכון הזה גובר על תיאורי שלושת הממוצעים והניווט ההיסטוריים בהמשך.
 
 # שרת ה-MCP — `elections26-mcp`
+
+## שני כלים לכל תחום (הכרעת בעלים, 17.12.2026)
+לפי הקיט האחיד (`hopetohelp/shared-skills`, `mcp-universal-plan.md` שלב 3.1 והסקיל `mcp-server-design`): לכל תחום כלי קריאה אחד (`<תחום>_read`, בוחרים `view`, `readOnlyHint: true`) וכלי כתיבה אחד (`<תחום>_write`, בוחרים `action`), ולא כלי לכל פעולה. 55 כלים ⇐ 13.
+
+| תחום | קריאה (`view`) | כתיבה (`action`) | קהל |
+|---|---|---|---|
+| סקרים | `polls_read`: polls · metric · average · accuracy · scenarios · trend_model | — | ציבורי |
+| תוצאות | `results_read`: results_2026 · past_results · localities · changes_since_2022 · voter_flow | — | ציבורי |
+| האתר | `site_read`: overview · dictionary · party_images · crowd_stats | — | ציבורי |
+| מחשבון | `calculator_read`: seats · percent | — | ציבורי |
+| החשבון שלי | `account_read`: account · guess · history · data · groups | `account_write`: save_guess · set_preferences · set_display_name · clear_history | משתמש |
+| צוות האתר | `team_read`: conversation | `team_write`: send_message | משתמש |
+| ניהול האתר | `admin_read`: guesses · blocs · groups · group_stats · conversations | `admin_write`: decide_guess · import_group · add_group_manager · reply · approve_draft · delete_draft · release_hold | מנהל האתר |
+| ניהול קבוצה | `group_read`: series · insights · guesses · conversations · compare · link_members | `group_write`: import_members · decide_guess · reply · approve_draft · delete_draft · release_hold · set_compare · set_link_members | מנהל קבוצה |
+
+ועוד `show_answer` — כלי אחד לשרת, מחוץ לכלל.
+
+- **המרשם:** כל פעולה נשארת רשומה משלה (`OPERATIONS`); הכלים נגזרים מ-`DOMAINS`. הבנייה נכשלת אם תחום מערבב קהלים או קריאה עם כתיבה.
+- **סימון:** כלי כתיבה מקבל את הסימון המחמיר מבין פעולותיו (`destructiveHint` כשאחת מוחקת). ההרשאות והאישורים — לפי הפעולה, בדיוק כמו לפני האיחוד.
+- **קלט:** `view`/`action` חסר או לא מוכר ⇐ `invalid_input` לפני כל בדיקה אחרת. הארגומנטים נבדקים מול הסכמה של הפעולה עצמה (`checkArgs`): שדה חובה, שדה של פעולה אחרת, סוג וטווח.
+- **שמות ישנים** (`get_polls`, `save_my_guess`…): כמו כלי שהוסר — `unknown_tool`, בלי כינויים. העוזר מקבל את השמות החדשים ברענון החיבור.
+- **החלטה:** `import_group_members` (העלאת רשימת חברים לקבוצה שהמשתמש מנהל) עבר מ"החשבון שלי" ל-`group_write` (`import_members`). שרת ההשתתפות דרש ממילא שהמשתמש מנהל את הקבוצה, ולכן ההרשאה בפועל לא השתנתה; משתמש שאינו מנהל פשוט לא רואה אותו.
+- **תיעוד השימוש:** הכלי נרשם עם הפעולה (`polls_read.polls`).
 
 עוזר AI (Claude, ChatGPT…) מתחבר לאתר, קורא את נתוניו ועונה בכרטיס בעיצוב האתר (הכרעת בעלים 12.10.2026).
 
@@ -19,11 +42,11 @@
 
 ## 🔴 הגבולות
 1. **מקור אחד:** נתונים ציבוריים — רק מ-`data/*.json` שבאתר (`lib/site.js`); המחשבון — `src/engine` (`law.ts`, `pctForSeats.ts`); כל נתון אישי וכל פעולה — שרת ההשתתפות. אין כאן חישוב או עותק משלו.
-2. **שיחה עם צוות האתר (שלב 3):** `get_my_team_conversation` ו-`send_message_to_team` — רק השיחה של המשתמש עצמו, באותו נתיב בדיוק כמו האזור האישי (שרת ההערות, `kind: "account-support"`), עם סוג הפנייה ושדה המלכודת. שרת ההערות מזהה את העוזר דרך שרת ההשתתפות (`via`) ומסמן את ההודעה במסך הניהול; `docs/נוהל-הערות.md` חל במלואו (טיוטות, השהיה והחסימה במאגר). שיחות של אחרים — רק למנהל האתר: `admin_get_conversations`, `admin_reply`, `admin_approve_draft`, `admin_delete_draft`, `admin_release_hold` — אותם נתיבים כמו כפתורי מסך הניהול (שרת ההערות מאמת מנהל מול שרת ההשתתפות; מפתח ה-AI חסום לכניסת עוזר).
+2. **שיחה עם צוות האתר (שלב 3):** `team_read` (view `conversation`) ו-`team_write` (action `send_message`) — רק השיחה של המשתמש עצמו, באותו נתיב בדיוק כמו האזור האישי (שרת ההערות, `kind: "account-support"`), עם סוג הפנייה ושדה המלכודת. שרת ההערות מזהה את העוזר דרך שרת ההשתתפות (`via`) ומסמן את ההודעה במסך הניהול; `docs/נוהל-הערות.md` חל במלואו (טיוטות, השהיה והחסימה במאגר). שיחות של אחרים — רק למנהל האתר: `admin_read` (view `conversations`) ו-`admin_write` (action `reply`, `approve_draft`, `delete_draft`, `release_hold`) — אותם נתיבים כמו כפתורי מסך הניהול (שרת ההערות מאמת מנהל מול שרת ההשתתפות; מפתח ה-AI חסום לכניסת עוזר).
 3. **אותן הרשאות בדיוק:** כל קריאה אישית יוצאת עם כניסת העוזר של המשתמש (`agent_sessions` בשרת ההשתתפות). מה שמותר לה נקבע שם, ברשימה אחת (`worker/crowd/lib/agent.js`) שנבדקת לפני כל נתיב — לא כאן. החריגים (הכרעת בעלים): סיסמה, מייל וחיבור Google · מחיקת החשבון · מחיקת קבוצה והסרת מנהלים · מפתח ה-AI של מסך הניהול.
 4. **העוזר אינו מקבל את כניסת העוזר עצמה** — רק אסימון של השרת הזה. הכניסה נשמרת מוצפנת (`DATA_KEY`), וסשן הדפדפן אינו מגיע לכאן לעולם.
 5. **הכרטיס בודק את כללי האתר** (`lib/answer.js`): עברית; מספר שהאתר חישב — בקטע `numbers` עם סוג, תאריך וקישור "איך זה חושב?" לעוגן קיים במילון (לטקסט שורת מקור היא רשות: "61 לרוב" אינו צריך אותה); "ממוצע הסקרים" ⇐ גם ממוצע פשוט וגם ממוצע המודל; בלי המלצה, בלי "מי ינצח", בלי "סיכוי" והמילה האסורה. תשובה עם בעיה נדחית עם כל הבעיות. **בלי כפילות** (הכרעת בעלים 12.10.2026): הכרטיס אינו מציג את סוג הנתון, וכותב תאריך ו"איך זה חושב?" רק בפעם הראשונה (וכשכל התיבות מאותו מקור — שורה אחת לקטע); בתיבה — הנתון המרכזי, והטווח או ההקשר בשורה קטנה (`detail`); כותרת אינה סוג הנתון; התיבות בשורות מאוזנות וממורכזות. ההוראות לעוזר (`INSTRUCTIONS` ב-`lib/rpc.js`) מוסיפות: עובדה ידועה רק עם הקשר מעשי ("חסרים להם 8 מנדטים לרוב", לא "לרוב דרושים 61"). כל הארבעה — הכרעות בעלים 12.10.2026.
-6. **מנהל קבוצה** (`audience: "manager"`, הכרעת בעלים 25.10.2026): כלי `group_*` — אותם נתיבים כמו מסך "ניהול קבוצה" (`src/pages/GroupAdmin.tsx`), בכניסת העוזר של המשתמש. קריאה: `group_get_series`, `group_get_insights`, `group_get_guesses`, `group_get_conversations`, `group_get_compare`, `group_get_link_members`. כתיבה (התיאור פותח ב-"CHANGES DATA"): `group_decide_guess`, `group_reply`, `group_approve_draft`, `group_delete_draft` (destructive), `group_release_hold`, `group_set_compare`, `group_set_link_members`. מוצגים רק למי ש-`/me` מחזיר לו `managedGroups`; כל כלי מקבל `group`, ו-`lib/rpc.js` מוודא שהוא ברשימה — ושרת ההשתתפות אוכף שוב בכל נתיב (`requireManager`, סף 50, ידיות חד-פעמיות בלי מזהים). שינוי קישור הקבוצה (`POST /group/link`) — אין כלי, והנתיב אינו פתוח לכניסת עוזר.
+6. **מנהל קבוצה** (`audience: "manager"`, הכרעת בעלים 25.10.2026): `group_read` ו-`group_write` — אותם נתיבים כמו מסך "ניהול קבוצה" (`src/pages/GroupAdmin.tsx`), בכניסת העוזר של המשתמש. קריאה (view): `series`, `insights`, `guesses`, `conversations`, `compare`, `link_members`. כתיבה (action; התיאור פותח ב-"CHANGES DATA"): `import_members`, `decide_guess`, `reply`, `approve_draft`, `delete_draft` (destructive), `release_hold`, `set_compare`, `set_link_members`. מוצגים רק למי ש-`/me` מחזיר לו `managedGroups`; כל כלי מקבל `group`, ו-`lib/rpc.js` מוודא שהוא ברשימה — ושרת ההשתתפות אוכף שוב בכל נתיב (`requireManager`, סף 50, ידיות חד-פעמיות בלי מזהים). שינוי קישור הקבוצה (`POST /group/link`) — אין כלי, והנתיב אינו פתוח לכניסת עוזר.
 7. **בלי פרטים מזהים:** תיעוד השימוש (`usage`) — יום, כלי, סוג הכתובת, שם העוזר ותוצאה. הגבלת קצב — 300 קריאות בשעה לחיבור, 60 לכתובת רשת בכתובת הציבורית (גיבוב בלבד, נמחק אחרי יממה).
 
 ## הדשבורד וכפתור הכיבוי (`lib/stats.js`, הכרעת בעלים 12.10.2026)
@@ -34,7 +57,7 @@
 `/register` (הרשמה דינמית) ⇐ `/authorize` שומר בקשה ומעביר למסך **"חיבור עוזר AI" באתר** (`#/connect?r=…`) ⇐ המשתמש מאשר; המסך מבקש משרת ההשתתפות `POST /auth/delegate` ושולח את כניסת העוזר ל-`/authorize/approve` ⇐ קוד חד-פעמי ⇐ `/token` (PKCE S256, אסימון לשעה ורענון מתחלף). ניתוק ב"החיבורים שלי" באתר ⇐ שרת ההשתתפות עונה 401 ⇐ החיבור נמחק כאן והעוזר מתבקש להתחבר מחדש. **משך החיבור** (הכרעת בעלים 12.10.2026): מתארך בכל שימוש, בשני השרתים (כאן — לכל היותר פעם ביום, ואז גם פנייה לשרת ההשתתפות); מתנתק לבד רק אחרי 30 יום בלי שימוש.
 
 ## כלי חדש
-1. רשומה ב-`TOOLS` (`lib/tools.js`): שם, `audience` (public · user · manager · admin), `kind` (read · write · destructive), תיאור (באנגלית, למודל), סכמה ו-`run`.
+1. רשומה ב-`OPERATIONS` (`lib/tools.js`): `tool` (כלי התחום), `op` (שם ה-view או ה-action), `audience` (public · user · manager · admin), `kind` (read · write · destructive), תיאור (באנגלית, למודל), סכמה ו-`run`. **לא כלי חדש** — פעולה בכלי התחום (ראו "שני כלים לכל תחום"); תחום חדש — שורה ב-`DOMAINS`.
 2. כלי אישי שקורא לנתיב חדש בשרת ההשתתפות — גם שורה ב-`AGENT_ROUTES` (`worker/crowd/lib/agent.js`), אחרת הוא נחסם שם.
 3. בדיקה ב-`test/mcp.test.js`.
 
@@ -47,7 +70,7 @@
 
 ## חוזה שליפה וכרטיס — 13.10.2026
 
-העדכון בתוכנית מקור האמת גובר על דרישת שני הממוצעים הישנה. `get_data_metric` מחזיר מקור מפורש, ערך, גרסה ו-`evidence`. ברירת המחדל הציבורית היא `polls.mean`; למשתמש מחובר קוראים את ההעדפה דרך `/me`. `get_poll_average` הוא מתאם תקציר לשלושה מוצרים, ולא מציג מודל בשם ממוצע סקרים. `compare: true` מציג את שלושתם.
+העדכון בתוכנית מקור האמת גובר על דרישת שני הממוצעים הישנה. `polls_read` (view `metric`) מחזיר מקור מפורש, ערך, גרסה ו-`evidence`. ברירת המחדל הציבורית היא `polls.mean`; למשתמש מחובר קוראים את ההעדפה דרך `/me`. view `average` הוא מתאם תקציר לשלושה מוצרים, ולא מציג מודל בשם ממוצע סקרים. `compare: true` מציג את שלושתם.
 
 `data/average.json` כולל `providerInput`; השרת מפעיל עליו את `src/lib/dataResolverCore.ts`, אותו ספק של האתר, ובודק התאמת גרסה לאינדקס. נתוני המשתתפים הם דור פרסום נפרד. `show_answer` מקבל `evidence` במקום `value` בתיבות ובתאים מספריים; השרת שולף את הערך שוב. לטענות מספריות בטקסט נדרשות הפניות ראיה; הבדיקה אינה הוכחה סמנטית מלאה לניסוח. הפרש ונתון לרוב הם פעולות רשומות, לא חישוב חופשי של העוזר. כשל רענון מסומן ב-`cacheStatus` בלי להחליף את תאריך הנתון.
 

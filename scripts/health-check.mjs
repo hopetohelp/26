@@ -72,7 +72,7 @@ try {
   const tools = list.ok ? body?.result?.tools?.map((t) => t.name) ?? [] : [];
   // המנהל סגר את הכתובת בלי התחברות (כפתור במסך הניהול) ⇐ זו בחירה, לא תקלה
   const closed = list.status === 403 && body?.error?.data?.code === "public_disabled";
-  if (!meta.ok || (!closed && !tools.includes("calculate_seats"))) { failed++; console.log(`❌ שרת ה-MCP: גילוי ${meta.status}, כלים ${list.status}`); } else console.log(closed ? "✅ שרת ה-MCP (הכתובת בלי התחברות סגורה במסך הניהול)" : `✅ שרת ה-MCP (${tools.length} כלים ציבוריים)`);
+  if (!meta.ok || (!closed && !tools.includes("calculator_read"))) { failed++; console.log(`❌ שרת ה-MCP: גילוי ${meta.status}, כלים ${list.status}`); } else console.log(closed ? "✅ שרת ה-MCP (הכתובת בלי התחברות סגורה במסך הניהול)" : `✅ שרת ה-MCP (${tools.length} כלים ציבוריים)`);
 } catch (e) {
   failed++;
   console.log(`❌ שרת ה-MCP: ${e instanceof Error ? e.message : e}`);

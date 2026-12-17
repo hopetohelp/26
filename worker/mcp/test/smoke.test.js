@@ -4,7 +4,7 @@ const base = 'https://mcp.example';
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
 const run = (publicResponse, protectedResponse) => checkMcpDeployment(base, async url => url.endsWith('oauth-authorization-server') ? json({ issuer: base }) : url.endsWith('/public') ? publicResponse : protectedResponse);
 it('בודק את כל תגובת הכלים בלי צינור שעלול להיסגר מוקדם', async () => {
-  expect(await run(json({ result: { tools: [{ name: 'get_poll_average' }, { name: 'get_locality_results' }] } }))).toContain('זמינים');
+  expect(await run(json({ result: { tools: [{ name: 'polls_read' }, { name: 'results_read' }] } }))).toContain('זמינים');
 });
 it('סגירה מכוונת מחייבת את קוד הסגירה ובדיקת אימות תקינה', async () => {
   const disabled = () => json({ error: { data: { code: 'public_disabled' } } }, 403);
@@ -14,6 +14,6 @@ it('סגירה מכוונת מחייבת את קוד הסגירה ובדיקת �
 });
 it('שרת שגוי, שגיאת שרת או גרסה חסרת כלי נכשלים', async () => {
   await expect(run(json({}, 500))).rejects.toThrow();
-  await expect(run(json({ result: { tools: [{ name: 'get_poll_average' }] } }))).rejects.toThrow();
+  await expect(run(json({ result: { tools: [{ name: 'polls_read' }] } }))).rejects.toThrow();
   await expect(checkMcpDeployment(base, async () => json({ issuer: 'https://wrong.example' }))).rejects.toThrow('אינו שייך');
 });
