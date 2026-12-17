@@ -58,7 +58,8 @@ export function LegalFooter() {
                 </div>}
             </section>)}
           </div>
-          <p className="border-t border-line py-3">פנו אלינו <a className="underline" href={`mailto:${SITE_EMAIL}`} dir="ltr">{SITE_EMAIL}</a></p>
+          {/* פס פנייה קבוע: מייל וצ׳אט רק כאן, לא בתוך הלשוניות */}
+          <p className="border-t border-line py-3">נתקלתם בבעיה? פנו אלינו <Link className="underline underline-offset-2 inline-block min-h-[24px]" to="/ai" onClick={() => dialog.current?.close()}>בצ׳אט</Link> או <a className="underline underline-offset-2 inline-block min-h-[24px]" href={`mailto:${SITE_EMAIL}`}>במייל</a></p>
         </div>
       </dialog>
     </footer>
@@ -80,7 +81,7 @@ export function PrivacyPolicy({ inDialog = false }: { inDialog?: boolean }) {
           <li><strong>בדפדפן בלבד</strong>: מצב יום/לילה והגדרות תצוגה.</li>
         </ul>
         <p><strong>גורמים חיצוניים שמעבדים מידע עבור האתר:</strong> Cloudflare (אחסון האתר והנתונים), Google (כניסה עם חשבון Google, אם בחרתם בה), וספק בינה מלאכותית (Google Gemini או Anthropic) שמקבל את השאלות שנכתבות לעוזר החכם ולתמיכה, בלי מייל ובלי שם. אל תכתבו לעוזר פרטים אישיים. המידע אינו נמכר ואינו משמש לפרסום.</p>
-        <p><strong>הזכויות שלכם:</strong> לעיין במידע, לתקן אותו או למחוק את החשבון וכל המידע — באזור האישי, בכל רגע. לכל בקשה אחרת בנושא פרטיות: <a href={`mailto:${SITE_EMAIL}`} dir="ltr">{SITE_EMAIL}</a>.</p>
+        <p><strong>הזכויות שלכם:</strong> לעיין במידע, לתקן אותו או למחוק את החשבון וכל המידע — באזור האישי, בכל רגע. לכל בקשה אחרת בנושא פרטיות: {inDialog ? "דרכי הפנייה בפס שבתחתית החלון." : <><a href={`mailto:${SITE_EMAIL}`} dir="ltr">{SITE_EMAIL}</a>.</>}</p>
         <p><strong>אבטחה:</strong> החיבור מוצפן, המייל והשם שמורים מוצפנים, וסיסמאות נשמרות רק כגיבוב.</p>
       </div>
   );
@@ -104,7 +105,7 @@ export function AccessibilityStatement({ inDialog = false }: { inDialog?: boolea
           <li>כל הנתונים שבגרפים מופיעים גם בטבלאות ובמספרים כתובים.</li>
         </ul>
         <p><strong>מגבלות ידועות:</strong> חלק מהגרפים האינטראקטיביים מורכבים לקריאה בקורא מסך; הנתונים שלהם זמינים בטבלאות שלידם. תמונות ראשי הרשימות מתוארות בשם הרשימה.</p>
-        <p><strong>נתקלתם בבעיית נגישות?</strong> כתבו לנו ל-<a href={`mailto:${SITE_EMAIL}`} dir="ltr">{SITE_EMAIL}</a> או דרך <Link to="/ai">התמיכה</Link>, ונטפל בהקדם.</p>
+        <p><strong>נתקלתם בבעיית נגישות?</strong> {inDialog ? "דרכי הפנייה בפס שבתחתית החלון, ונטפל בהקדם." : <>כתבו לנו ל-<a href={`mailto:${SITE_EMAIL}`} dir="ltr">{SITE_EMAIL}</a> או דרך <Link to="/ai">התמיכה</Link>, ונטפל בהקדם.</>}</p>
       </div>
   );
   if (inDialog) return content;
