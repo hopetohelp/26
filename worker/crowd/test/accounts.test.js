@@ -462,19 +462,28 @@ describe("מנהל לפי חשבון ומספרי ניהול", () => {
   });
 
   // 15.12.2026 (חיסכון בקריאות): המספרים הכלליים נשמרים 10 דקות, ונבנים מחדש אחריהן או ביום חדש
-  it("מספרי הניהול נשמרים 10 דקות", async () => {
+  it("מספרי הניהול נשמרים שעה, והרענון מחשב מחדש מיד", async () => {
     const KEY = "k".repeat(40);
     await env.DB.prepare("INSERT INTO admin_keys (hash, created_at) VALUES (?, ?)").bind(await sha256(KEY), "x").run();
     await call("/auth/register", { body: { email: "one@example.com", password: PW } });
-    const today = async () => (await asAdmin(KEY, "/admin/support")).data.stats;
-    expect((await today()).participantsToday).toBe(1);
+    const today = async (path = "/admin/support") => (await asAdmin(KEY, path)).data.stats;
+    const s0 = await today();
+    expect(s0.participantsToday).toBe(1);
+    expect(s0.statsAt).toBe(env.NOW());
     await call("/auth/register", { body: { email: "two@example.com", password: PW } });
-    const s1 = await today();
-    expect(s1.participantsToday).toBe(1); // מהמטמון
-    expect(s1.participants).toBe(2); // מונה החשבונות עדכני תמיד
     const NOW = env.NOW;
-    env.NOW = () => NOW() + 10 * 60_000;
-    expect((await today()).participantsToday).toBe(2);
+    env.NOW = () => NOW() + 59 * 60_000;
+    const s1 = await today();
+    expect(s1.participantsToday).toBe(1); // מהמטמון, גם אחרי 59 דקות
+    expect(s1.statsAt).toBe(s0.statsAt);
+    expect(s1.participants).toBe(2); // מונה החשבונות עדכני תמיד
+    const s2 = await today("/admin/support?fresh=1"); // כפתור הרענון
+    expect(s2.participantsToday).toBe(2);
+    expect(s2.statsAt).toBe(env.NOW());
+    await call("/auth/register", { body: { email: "three@example.com", password: PW } });
+    expect((await today()).participantsToday).toBe(2); // הרענון נשמר מחדש לשעה
+    env.NOW = () => NOW() + 120 * 60_000;
+    expect((await today()).participantsToday).toBe(3); // עברה שעה מהרענון
     env.NOW = NOW;
   });
 });

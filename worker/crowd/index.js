@@ -499,16 +499,18 @@ async function groupQuestions(env, participants) {
 }
 
 /** המספרים הכלליים של מסך הניהול (שאילתה אחת שסורקת את כל המשתתפים, הגרסאות והמיילים — כ־24 אלף שורות).
- * 15.12.2026 (חיסכון בקריאות, הכרעת בעלים): נשמרים ל־ADMIN_STATS_MS ונבנים מחדש רק אחריו, או כשהתחיל יום חדש */
-export const ADMIN_STATS_MS = 10 * 60_000;
-async function adminStats(env, now) {
+ * 15.12.2026 (חיסכון בקריאות, הכרעת בעלים): נשמרים ל־ADMIN_STATS_MS ונבנים מחדש רק אחריו, או כשהתחיל יום חדש.
+ * 18.12.2026 (הכרעת בעלים): שעה במקום 10 דקות. fresh = כפתור הרענון במסך הניהול, בונה מחדש מיד.
+ * statsAt = מתי חושבו (המסך מציג את השעה) */
+export const ADMIN_STATS_MS = 60 * 60_000;
+async function adminStats(env, now, fresh = false) {
   const day = israelDayStart(now);
   const cached = await env.DB.prepare("SELECT data, computed_at, day FROM admin_stats_cache WHERE id = 1").first().catch(() => null);
-  if (cached && cached.day === day && now >= cached.computed_at && now - cached.computed_at < ADMIN_STATS_MS) return JSON.parse(cached.data);
+  if (!fresh && cached && cached.day === day && now >= cached.computed_at && now - cached.computed_at < ADMIN_STATS_MS) return { ...JSON.parse(cached.data), statsAt: cached.computed_at };
   const stats = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM participants WHERE created_at >= ?1) AS participantsToday, (SELECT COUNT(DISTINCT participant) FROM versions WHERE created_at < ?2) AS savers, (SELECT COUNT(DISTINCT participant) FROM versions WHERE created_at >= ?1 AND created_at < ?2) AS saversToday, (SELECT COUNT(*) FROM versions WHERE created_at >= ?1 AND created_at < ?2) AS savesToday, (SELECT COUNT(*) FROM participants p WHERE NOT EXISTS (SELECT 1 FROM versions v WHERE v.participant = p.id) AND EXISTS (SELECT 1 FROM credentials c WHERE c.participant = p.id AND c.kind = 'password')) AS accountsNoSave, (SELECT COUNT(*) FROM participants p WHERE NOT EXISTS (SELECT 1 FROM versions v WHERE v.participant = p.id) AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.participant = p.id)) AS emptyGuests, (SELECT COUNT(DISTINCT participant) FROM emails WHERE verified = 1 AND source <> 'google') AS verifiedEmails, (SELECT COUNT(DISTINCT e.participant) FROM emails e WHERE e.verified = 0 AND NOT EXISTS (SELECT 1 FROM emails x WHERE x.participant = e.participant AND x.verified = 1) AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.participant = e.participant AND c.kind = 'google')) AS unverifiedEmails, (SELECT COUNT(*) FROM email_verify) AS verifyMailsPending, (SELECT COUNT(DISTINCT participant) FROM credentials WHERE kind = 'google') AS googleAccounts").bind(day, SAVES_UNTIL_ISO).first();
   await env.DB.prepare("INSERT INTO admin_stats_cache (id, data, computed_at, day) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, computed_at = excluded.computed_at, day = excluded.day")
     .bind(JSON.stringify(stats), now, day).run().catch(() => {});
-  return stats;
+  return { ...stats, statsAt: now };
 }
 
 /** הגרסה האחרונה של הגושים של כל משתתף, ומי "בבדיקה" */
@@ -1700,7 +1702,7 @@ const routes = {
     const { results: threads } = await env.DB.prepare("SELECT participant, created_at, updated_at, status FROM support_threads ORDER BY updated_at DESC").all();
     const { results: msgs } = await env.DB.prepare("SELECT id, participant, author, text, created_at FROM support_messages ORDER BY id").all();
     const participants = await accountCount(env.DB);
-    const stats = await adminStats(env, now);
+    const stats = await adminStats(env, now, new URL(request.url).searchParams.get("fresh") === "1");
     const guesses = (await countedGuessers(env, null)).size;
     const hagzaraGuesses = (await countedGuessers(env, await groupMemberSet(env, HAGZARA_ID))).size;
     const videos = await videoStats(env, null);
