@@ -473,7 +473,8 @@ export default {
           const last = t.items[t.items.length - 1];
           return { ...t, updated_at: last.created_at, waiting: last.author === "visitor" };
         }).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-        const legacy = await crowd("/admin/support");
+        // fresh=1 = כפתור הרענון: מספרי החשבונות מחושבים מחדש מיד (בלי זה — השמורים, עד שעה)
+        const legacy = await crowd(url.searchParams.get("fresh") === "1" ? "/admin/support?fresh=1" : "/admin/support");
         for (const thread of legacy?.threads || []) await importSupport(env, thread.participant, thread);
         const { results: accountThreads } = await env.DB.prepare("SELECT participant, status, created_at, updated_at FROM support_threads ORDER BY updated_at DESC").all();
         const local = [];

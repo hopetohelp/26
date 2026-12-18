@@ -200,12 +200,13 @@ export default function Admin() {
     if (!r.ok) throw new Error(`שגיאת שרת (${r.status}).`);
     return r.json();
   };
-  const load = async () => {
+  // fresh = כפתור הרענון: מספרי החשבונות מחושבים מחדש. בכניסה ואחרי פעולה — השמורים בשרת (עד שעה, הכרעת בעלים 18.12.2026)
+  const load = async (fresh = false) => {
     setError(null);
     setSyncing(true);
     // שתי הבקשות במקביל, כל אחת מעדכנת את המסך כשהיא חוזרת
     await Promise.all([
-      api("/admin/data").then((d: Data) => { setData(d); setOwnerBrowser(true); try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch { /* בלי אחסון — בלי טעינה מיידית בפעם הבאה */ } }, (e) => setError((e as Error).message || "אין חיבור לשרת.")),
+      api(fresh ? "/admin/data?fresh=1" : "/admin/data").then((d: Data) => { setData(d); setOwnerBrowser(true); try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch { /* בלי אחסון — בלי טעינה מיידית בפעם הבאה */ } }, (e) => setError((e as Error).message || "אין חיבור לשרת.")),
       api("/admin/series").then((d: StatsData) => { setStats(d); try { localStorage.setItem(`${CACHE_KEY}.series`, JSON.stringify(d)); } catch { /* כנ"ל */ } }, () => { /* בלי סדרות — המסך נשאר עם השמור */ }),
       // מונה השערות ממתינות לתג על המגירה (המגירה עצמה נטענת רק כשפותחים אותה)
       api("/admin/guesses").then((r: { rows: { status: string }[] }) => { const c = { pending: r.rows.filter((x) => x.status === "pending").length, rejected: r.rows.filter((x) => x.status === "rejected").length }; setGuessCounts(c); try { localStorage.setItem(`${CACHE_KEY}.guesses`, JSON.stringify(c)); } catch { /* כנ"ל */ } }, () => { /* בלי מונה — בלי תג */ }),
@@ -249,7 +250,8 @@ export default function Admin() {
         <PageTitle>ניהול</PageTitle>
         <div className="flex items-center gap-2">
           {syncing && <span role="status" className="text-sm text-ink-soft">מסנכרן…</span>}
-          <Btn onClick={load} disabled={syncing}>רענון</Btn>
+          {typeof data?.support?.stats.statsAt === "number" && <span className="text-xs text-ink-soft">מספרי החשבונות מ־<span className="font-num tabular">{new Date(data.support.stats.statsAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jerusalem" })}</span></span>}
+          <Btn onClick={() => void load(true)} disabled={syncing}>רענון</Btn>
         </div>
       </div>
       {claimNotice}
