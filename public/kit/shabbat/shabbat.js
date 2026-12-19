@@ -5,7 +5,7 @@
    - השקיעה וצאת הכוכבים: לפי מיקום השמש, לקו הרוחב והאורך של העיר של אזור הזמן במכשיר.
    - המיקום: רק אזור הזמן שהדפדפן מכיר (למשל Asia/Jerusalem). בלי בקשת מיקום ובלי עוגיות.
    - בארץ (ובכל מקרה שאזור הזמן לא ידוע): שעון ישראל ולוח ירושלים, יום טוב אחד.
-     בחוץ לארץ: יום טוב שני, הדלקה 18 דקות לפני השקיעה, ומרווח ביטחון לפני ואחרי
+     הדלקה 20 דקות לפני השקיעה. בחוץ לארץ: יום טוב שני, ומרווח ביטחון לפני ואחרי
      (אזור זמן אחד מכסה שטח גדול, והשקיעה בקצוות שלו שונה).
 
    התקנה: בתוך <head>, לפני כל סקריפט אחר ובלי async או defer:
@@ -13,7 +13,7 @@
    (אפשר גם להדביק את הקוד בתוך תגית script בדף. אין בו את רצף התווים שסוגר תגית script)
    הגדרות (לא חובה), על <html>:
      data-kit-shabbat-exit="8.5"   צאת השבת: מעלות מתחת לאופק (ברירת מחדל 8.5), או "72m" לדקות אחרי השקיעה
-     data-kit-shabbat-candles="40" דקות לפני השקיעה בארץ (ברירת מחדל 40, כמנהג ירושלים)
+     data-kit-shabbat-candles="20" דקות ההדלקה לפני השקיעה (ברירת מחדל 20)
    תצוגה מקדימה של המסך: להוסיף לכתובת ?shabbat=preview (או ?shabbat=preview-chag).
    API לבדיקות ולאתרים: window.KitShabbat.check(ms, zone) */
 (function () {
@@ -21,7 +21,7 @@
   var G = typeof window !== 'undefined' ? window : globalThis;
   var HAS_DOM = typeof document !== 'undefined' && !!document.documentElement;
   var R = HAS_DOM ? document.documentElement : null, DAY = 864e5, RAD = Math.PI / 180;
-  var ABROAD_CANDLES = 18, ABROAD_MARGIN = 30;
+  var CANDLE_MIN = 20, ABROAD_MARGIN = 30; // הדלקה 20 דקות לפני השקיעה (הכרעת בעלים 19.12.2026)
   var JERUSALEM = { lat: 31.778, lon: 35.235 };
   var IL = { 'Asia/Jerusalem': 1, 'Asia/Tel_Aviv': 1, 'Israel': 1, 'Asia/Hebron': 1, 'Asia/Gaza': 1 };
   /* אזור זמן -> קו רוחב, קו אורך (בעשיריות מעלה). נוצר ב-make-zones.py, לא עורכים ביד. */
@@ -117,7 +117,7 @@
   function settings(pl) {
     var exit = attr('exit') || '8.5', candles = parseFloat(attr('candles'));
     return {
-      candles: pl.israel ? (isFinite(candles) ? candles : 40) : ABROAD_CANDLES,
+      candles: isFinite(candles) ? candles : CANDLE_MIN,
       exitMin: /m$/.test(exit) ? parseFloat(exit) : 0,
       exitDeg: /m$/.test(exit) ? 0 : (parseFloat(exit) || 8.5),
       margin: pl.israel ? 0 : ABROAD_MARGIN
