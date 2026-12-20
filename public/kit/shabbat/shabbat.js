@@ -179,14 +179,18 @@
     var day = same ? '' : ' ' + p.day + '.' + p.month;
     return { text: motzei + day + ', בשעה ' + hhmm(t, tz), iso: new Date(t).toISOString() };
   }
+  /* המסך בגופנים ובצבעים של האתר: יורש את הגופן ואת צבע הטקסט מ-body, והרקע של body נשאר גלוי.
+     אתר יכול לכוון במשתנים: --kit-shabbat-bg, --kit-shabbat-ink, --kit-shabbat-accent,
+     --kit-shabbat-muted, --kit-shabbat-font, --kit-shabbat-title-font. */
   var CSS = 'html[data-kit-shabbat-closed] body>*:not(#kitShabbat){display:none!important}' +
     '#kitShabbat{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;box-sizing:border-box;' +
-    'padding:32px 16px;margin:0;background:var(--bg,#fff);color:var(--ink,#1a1a1a);font-family:system-ui,"Segoe UI",Arial,sans-serif;text-align:center;line-height:1.6}' +
+    'padding:32px 16px;margin:0;background:var(--kit-shabbat-bg,transparent);color:var(--kit-shabbat-ink,inherit);' +
+    'font-family:var(--kit-shabbat-font,inherit);text-align:center;line-height:1.6}' +
     '#kitShabbat .kit-shabbat-box{max-width:520px}' +
-    '#kitShabbat .kit-shabbat-candles{display:block;margin:0 auto 12px;width:72px;height:72px;color:var(--accent,#1d4ed8)}' +
-    '#kitShabbat h1{font-size:2.2em;margin:0 0 12px;color:var(--ink,#1a1a1a)}' +
+    '#kitShabbat .kit-shabbat-candles{display:block;margin:0 auto 12px;width:72px;height:72px;color:var(--kit-shabbat-accent,var(--accent,currentColor))}' +
+    '#kitShabbat h1{font-size:2.2em;margin:0 0 12px;color:inherit;font-family:var(--kit-shabbat-title-font,inherit)}' +
     '#kitShabbat p{margin:0 0 10px;font-size:1.1em}' +
-    '#kitShabbat .kit-shabbat-note{font-size:.95em;color:var(--muted,#555)}' +
+    '#kitShabbat .kit-shabbat-note{font-size:.95em;color:var(--kit-shabbat-muted,var(--muted,inherit))}' +
     '#kitShabbat .kit-shabbat-logo{margin-top:28px}#kitShabbat .kit-shabbat-logo svg{width:140px;height:auto}' +
     '#kitShabbat:focus{outline:none}';
   var CANDLES = '<svg class="kit-shabbat-candles" viewBox="0 0 64 64" aria-hidden="true" focusable="false" fill="currentColor">' +
@@ -279,7 +283,8 @@
     if (now == null) now = Date.now();
     return '<!doctype html><html lang="he" dir="rtl" data-kit-shabbat-closed><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">' +
-      '<title>' + esc(greeting(s)) + '</title><' + 'style>:root{color-scheme:light dark}@media(prefers-color-scheme:dark){#kitShabbat{--bg:#11111c;--ink:#f3f1ec;--muted:#b8b4ab;--accent:#9db4ff}}' +
+      '<title>' + esc(greeting(s)) + '</title><' + 'style>:root{color-scheme:light dark}body{margin:0;background:#fff;color:#1a1a1a;font-family:system-ui,"Segoe UI",Arial,sans-serif}' +
+      '@media(prefers-color-scheme:dark){body{background:#11111c;color:#f3f1ec}}' +
       CSS + '</' + 'style></head><body><main id="kitShabbat">' + render(s, now) + '</main></body></html>';
   }
   function reopen(s, now) { return reopenText(s, now == null ? Date.now() : now).text; }
