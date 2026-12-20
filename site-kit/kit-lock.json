@@ -1,0 +1,15 @@
+{
+  "source": "hopetohelp/shared-skills:site-kit",
+  "kit_commit": "5be68cd1f4f606f333272d5afef255fad8edce1b",
+  "synced_at": "2026-12-20",
+  "note": "נוצר אוטומטית בסנכרון מ-shared-skills. לא עורכים קובצי ערכה כאן: משנים ב-site-kit בריפו shared-skills.",
+  "copies": [
+    {
+      "from": "shabbat/shabbat.js",
+      "to": "public/kit/shabbat/shabbat.js"
+    }
+  ],
+  "files": {
+    "shabbat/shabbat.js": "e250e4b9ed84c0ca07ec6033ddf60fc75c3db05f6fe89e7cb2e4232d24dffd40"
+  }
+}
