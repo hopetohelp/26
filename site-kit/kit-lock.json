@@ -1,6 +1,6 @@
 {
   "source": "hopetohelp/shared-skills:site-kit",
-  "kit_commit": "5be68cd1f4f606f333272d5afef255fad8edce1b",
+  "kit_commit": "6ad5bc1c489d38cb29c64be52f3a1ecc8597899c",
   "synced_at": "2026-12-20",
   "note": "נוצר אוטומטית בסנכרון מ-shared-skills. לא עורכים קובצי ערכה כאן: משנים ב-site-kit בריפו shared-skills.",
   "copies": [
@@ -10,6 +10,6 @@
     }
   ],
   "files": {
-    "shabbat/shabbat.js": "e250e4b9ed84c0ca07ec6033ddf60fc75c3db05f6fe89e7cb2e4232d24dffd40"
+    "shabbat/shabbat.js": "3a9444c59c5e0cdbce4651d46a142f847b9764ec3c3f8a55bf7a9c4a09d8d50b"
   }
 }
