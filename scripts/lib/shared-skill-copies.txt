@@ -1,5 +1,5 @@
 # עותקים מ־shared-skills (39.1 המעטפת). לא עורכים כאן: מתקנים שם, והסנכרון מעדכן ב־PR.
 # צורה: סקיל — `<שם> @ <טביעה>`; קובץ — `<מקור> => <יעד> @ <טביעה>`; עותק ייעודי, שמעדכנים ביד — `<מקור> ~> <יעד> @ <טביעה>`.
 # סנכרון ובדיקה, כש־shared-skills לצד הריפו: `COPIES_ROOT=$PWD SHARED_SKILLS_DIR=../shared-skills bash ../shared-skills/tools/copies/sync-shared-copies.sh`; השומרים באותה תיקייה.
-docs/runbooks/39-docs-structure.md => docs/runbooks/39-docs-structure.md @ 95b39d904505d73b
+docs/runbooks/39-docs-structure.md => docs/runbooks/39-docs-structure.md @ b63faad70d01b5a4
 docs/runbooks/59-writing-instructions.md => docs/runbooks/59-writing-instructions.md @ 24a20b57da7412fa
